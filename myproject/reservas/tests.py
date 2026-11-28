@@ -300,10 +300,6 @@ class QuantidadeLivreParaReservaTests(TestCase):
 
 class ReservaBaseTest(TestCase):
     def setUp(self):
-        # substituto até a RST-01 chegar; create=True funciona mesmo sem o método
-        p = patch.object(Membro, "possui_pendencia", create=True, return_value=False)
-        p.start()
-        self.addCleanup(p.stop)
 
         curso = Curso.objects.create(nome="Ciência da Computação")
         self.livro = Livro.objects.create(titulo="Código Limpo", qtd_total=1, qtd_disponivel=1)
