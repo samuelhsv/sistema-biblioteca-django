@@ -333,9 +333,11 @@ class SolicitarTests(ReservaBaseTest):
             services.solicitar(self.m1, self.livro)
 
     def test_membro_com_pendencia_e_recusado(self):
-        with patch.object(Membro, "possui_pendencia", create=True, return_value=True):
-            with self.assertRaises(ValidationError):
-                services.solicitar(self.m1, self.livro)
+        outro = Livro.objects.create(titulo="Outro livro", qtd_total=1, qtd_disponivel=1)
+        ontem = timezone.localdate() - timedelta(days=1)
+        Emprestimo.objects.create(membro=self.m1, livro=outro, data_prevista_devolucao=ontem)
+        with self.assertRaises(ValidationError):
+            services.solicitar(self.m1, self.livro)
         self.assertEqual(Reserva.objects.count(), 0)
 
     def test_limite_de_reservas_ativas(self):
