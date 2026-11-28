@@ -4,6 +4,8 @@ from django.core.exceptions import ValidationError
 from django.shortcuts import get_object_or_404, redirect
 from django.utils import timezone
 from django.views.decorators.http import require_POST
+from django.urls import reverse
+from django.utils.http import url_has_allowed_host_and_scheme
 
 from biblioteca.models import Livro
 
@@ -15,9 +17,16 @@ def _membro_logado(request):
     return getattr(request.user, "membro", None)
 
 
-def _destino(livro):
-    # TODO(POR-04): trocar por livro.get_absolute_url() quando existir
-    return "portal:inicio"
+def _destino(request):
+    """
+    Volta para a página de onde veio o clique (campo 'next' do formulário).
+    """
+    proximo = request.POST.get("next", "")
+    if url_has_allowed_host_and_scheme(
+        proximo, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+    ):
+        return proximo
+    return reverse("portal:inicio")
 
 
 @login_required
@@ -27,7 +36,7 @@ def solicitar_reserva(request, livro_pk):
     membro = _membro_logado(request)
     if membro is None:
         messages.error(request, "Seu usuário não está vinculado a um membro da biblioteca.")
-        return redirect(_destino(livro))
+        return redirect(_destino(request))
     try:
         reserva = services.solicitar(membro, livro)
     except ValidationError as erro:
@@ -38,7 +47,7 @@ def solicitar_reserva(request, livro_pk):
             messages.success(request, f"Exemplar reservado! Retire até {prazo:%d/%m às %H:%M}.")
         else:
             messages.success(request, f"Você entrou na fila (posição {reserva.posicao_na_fila()}).")
-    return redirect(_destino(livro))
+    return redirect(_destino(request))
 
 
 @login_required
@@ -51,4 +60,4 @@ def cancelar_reserva(request, pk):
         messages.error(request, " ".join(erro.messages))
     else:
         messages.success(request, "Reserva cancelada.")
-    return redirect(_destino(reserva.livro))
+    return redirect(_destino(request))
