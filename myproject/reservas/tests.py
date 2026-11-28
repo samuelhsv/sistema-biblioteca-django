@@ -427,6 +427,20 @@ class ViewsTests(ReservaBaseTest):
         )
         self.assertIsNotNone(reserva.encerrada_em)
 
+    def test_redireciona_para_next_seguro(self):
+        self.client.force_login(self.user1)
+        resp = self.client.post(
+            reverse("reservas:solicitar", args=[self.livro.pk]), {"next": "/livros/1/"}
+        )
+        self.assertRedirects(resp, "/livros/1/", fetch_redirect_response=False)
+
+    def test_ignora_next_de_outro_site(self):
+        self.client.force_login(self.user1)
+        resp = self.client.post(
+            reverse("reservas:solicitar", args=[self.livro.pk]),
+            {"next": "https://site-falso.example/"},
+        )
+        self.assertRedirects(resp, reverse("portal:inicio"), fetch_redirect_response=False)
 
 
 class SituacaoReservaTests(ReservaBaseTest):
