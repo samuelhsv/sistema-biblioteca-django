@@ -1,9 +1,11 @@
 
 from django.shortcuts import render
 from biblioteca.models import Livro, Categoria
+from reservas.services import expirar_reservas_vencidas
 
 
 def inicio(request):
+    expirar_reservas_vencidas()
     total_titulos = Livro.objects.count()
 
     total_disponiveis = sum(
@@ -28,6 +30,7 @@ def inicio(request):
 
 
 def catalogo(request):
+    expirar_reservas_vencidas()
     busca = request.GET.get('q', '')
 
     livros = Livro.objects.select_related(
