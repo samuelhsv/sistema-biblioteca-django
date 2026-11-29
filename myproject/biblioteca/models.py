@@ -277,7 +277,7 @@ class Membro(models.Model):
         self.full_clean()
         return super().save(*args, **kwargs)
 
-    def possui_pendencia(self):
+    def emprestimos_pendentes(self):
         hoje = timezone.localdate()
 
         return self.livros_emprestados.filter(
@@ -286,8 +286,10 @@ class Membro(models.Model):
                 status="EMPRESTADO",
                 data_prevista_devolucao__lt=hoje,
             )
-        ).exists()
+        )
 
+    def possui_pendencia(self):
+        return self.emprestimos_pendentes().exists()
 
     def __str__(self):
         return (
@@ -351,7 +353,7 @@ class Emprestimo(models.Model):
         if self.livro.reservas.filter(status="NA_FILA").exists():
             return False, "Este livro possui pessoas na fila de espera."
     
-        limite = self.data_emprestimo.date() + timedelta(
+        limite = timezone.localtime(self.data_emprestimo).date() + timedelta(
             days=settings.BIBLIOTECA_LIMITE_TOTAL_DIAS
         )
     
@@ -367,7 +369,7 @@ class Emprestimo(models.Model):
         if not pode:
             raise ValidationError(motivo)
     
-        limite = self.data_emprestimo.date() + timedelta(
+        limite = timezone.localtime(self.data_emprestimo).date() + timedelta(
             days=settings.BIBLIOTECA_LIMITE_TOTAL_DIAS
         )
     
@@ -401,20 +403,10 @@ class Emprestimo(models.Model):
                     "Todos os exemplares disponíveis estão reservados para a fila."
                 )
 
-        if self.membro_id:
-            pendencias = type(self).objects.filter(membro_id=self.membro_id).filter(
-                models.Q(status="ATRASADO")
-                | models.Q(
-                    status="EMPRESTADO",
-                    data_prevista_devolucao__lt=timezone.localdate(),
-                )
+        if self.membro_id and self.membro.possui_pendencia():
+            erros["membro"] = (
+                "Este membro tem devolução pendente e não pode pegar novos livros."
             )
-
-        if pendencias.exists():
-                erros["membro"] = (
-                    "O membro possui devolução pendente e não pode realizar "
-                    "um novo empréstimo."
-                )
 
         if erros:
             raise ValidationError(erros)
@@ -464,10 +456,7 @@ class Emprestimo(models.Model):
                         raise ValidationError(
                             {"livro": "Todos os exemplares disponíveis estão reservados para a fila."}
                         )
-                    if livro.qtd_livre_para_reserva <= 0:
-                        raise ValidationError(
-                            {"livro": "Todos os exemplares disponíveis estão reservados para a fila."}
-                        )
+                        
                     livro.qtd_disponivel -= 1
                 else:
                     livro.qtd_disponivel = min(
