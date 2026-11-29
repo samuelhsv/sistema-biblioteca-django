@@ -6,6 +6,7 @@ from django.utils import timezone
 from biblioteca.models import Emprestimo, Livro
 
 from .models import Reserva
+from .services import expirar_reservas_vencidas
 
 from simple_history.admin import SimpleHistoryAdmin
 
@@ -42,7 +43,7 @@ class ReservaAdmin(SimpleHistoryAdmin):
         "livro",
     )
 
-    actions = ("registrar_retirada",)
+    actions = ("registrar_retirada", "processar_reservas_vencidas")
 
     fieldsets = (
         (
@@ -74,6 +75,22 @@ class ReservaAdmin(SimpleHistoryAdmin):
             },
         ),
     )
+
+    def changelist_view(self, request, extra_context=None):
+        if request.method == "GET" and self.has_view_or_change_permission(request):
+            expirar_reservas_vencidas()
+        return super().changelist_view(request, extra_context)
+
+    @admin.action(
+        description="Processar reservas vencidas agora",
+        permissions=["change"],
+    )
+    def processar_reservas_vencidas(self, request, queryset):
+        # A seleção da lista não limita o processamento global da fila.
+        total, _ = expirar_reservas_vencidas()
+        self.message_user(
+            request, f"Reservas expiradas: {total}.", level=messages.SUCCESS
+        )
 
     @admin.action(
         description="Registrar retirada (criar empréstimo)",
