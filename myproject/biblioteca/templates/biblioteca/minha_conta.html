@@ -72,6 +72,15 @@
                 </p>
             {% endif %}
 
+            {% if reserva.status == "NA_FILA" %}
+                <form method="post" action="{% url 'reservas:cancelar' reserva.id %}">
+                    {% csrf_token %}
+                    <button type="submit">
+                        Cancelar reserva
+                    </button>
+                </form>
+            {% endif %}
+
             {% if reserva.status == "AGUARDANDO" %}
                 <p>
                     Prazo para retirada:

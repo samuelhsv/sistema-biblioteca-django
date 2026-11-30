@@ -760,3 +760,139 @@ class EmailTests(TestCase):
         self.assertIn("Olá, Usuário de teste!", mail.outbox[0].body)
         self.assertIn("Este é um e-mail de teste", mail.outbox[0].body)
         self.assertIn("Biblioteca FLUI", mail.outbox[0].body)
+
+
+
+class MinhaContaTests(TestCase):
+    def setUp(self):
+        self.curso = Curso.objects.create(
+            nome="Sistemas de Informação"
+        )
+
+        self.usuario_a = User.objects.create_user(
+            username="ana",
+            password="senha123",
+        )
+        self.usuario_b = User.objects.create_user(
+            username="bruno",
+            password="senha123",
+        )
+
+        self.membro_a = Membro.objects.create(
+            usuario=self.usuario_a,
+            nome_completo="Ana Souza",
+            tipo_membro="ALUNO",
+            ra="111",
+            curso=self.curso,
+            periodo=3,
+        )
+        self.membro_b = Membro.objects.create(
+            usuario=self.usuario_b,
+            nome_completo="Bruno Lima",
+            tipo_membro="ALUNO",
+            ra="222",
+            curso=self.curso,
+            periodo=2,
+        )
+
+        self.livro_a = Livro.objects.create(
+            titulo="Livro da Ana",
+            qtd_total=5,
+            qtd_disponivel=5,
+        )
+        self.livro_b = Livro.objects.create(
+            titulo="Livro do Bruno",
+            qtd_total=5,
+            qtd_disponivel=5,
+        )
+
+    def criar_emprestimo(self, membro, livro, status="EMPRESTADO",
+                         data_prevista=None, data_devolucao=None):
+        return Emprestimo.objects.create(
+            membro=membro,
+            livro=livro,
+            status=status,
+            data_prevista_devolucao=(
+                data_prevista or timezone.localdate() + timedelta(days=7)
+            ),
+            data_devolucao=data_devolucao,
+        )
+
+    def test_visitante_e_redirecionado_para_login(self):
+        resposta = self.client.get("/minha-conta/")
+
+        self.assertEqual(resposta.status_code, 302)
+        self.assertIn("/contas/login/", resposta.url)
+
+    def test_usuario_sem_membro_recebe_mensagem_e_redirecionamento(self):
+        usuario = User.objects.create_user(
+            username="sem_membro",
+            password="senha123",
+        )
+        self.client.force_login(usuario)
+
+        resposta = self.client.get("/minha-conta/", follow=True)
+
+        self.assertEqual(resposta.status_code, 200)
+        self.assertContains(
+            resposta,
+            "Sua conta não possui um membro vinculado."        
+        )
+
+    def test_usuario_visualiza_apenas_seus_emprestimos(self):
+        self.criar_emprestimo(self.membro_a, self.livro_a)
+        self.criar_emprestimo(self.membro_b, self.livro_b)
+
+        self.client.force_login(self.usuario_a)
+        resposta = self.client.get("/minha-conta/")
+
+        self.assertEqual(resposta.status_code, 200)
+        self.assertContains(resposta, "Livro da Ana")
+        self.assertNotContains(resposta, "Livro do Bruno")
+
+    def test_exibe_aviso_de_atraso(self):
+        self.criar_emprestimo(
+            self.membro_a,
+            self.livro_a,
+            status="ATRASADO",
+            data_prevista=timezone.localdate() - timedelta(days=3),
+        )
+
+        self.client.force_login(self.usuario_a)
+        resposta = self.client.get("/minha-conta/")
+
+        self.assertContains(resposta, "Em atraso há 3 dia(s)!")
+
+    def test_exibe_historico_de_devolvidos(self):
+        self.criar_emprestimo(
+            self.membro_a,
+            self.livro_a,
+            status="DEVOLVIDO",
+            data_devolucao=timezone.localdate(),
+        )
+
+        self.client.force_login(self.usuario_a)
+        resposta = self.client.get("/minha-conta/")
+
+        self.assertContains(resposta, "Histórico de empréstimos")
+        self.assertContains(resposta, "Livro da Ana")
+
+    def test_historico_tem_paginacao_de_cinco_registros(self):
+        for numero in range(6):
+            livro = Livro.objects.create(
+                titulo=f"Livro histórico {numero}",
+                qtd_total=2,
+                qtd_disponivel=2,
+            )
+            self.criar_emprestimo(
+                self.membro_a,
+                livro,
+                status="DEVOLVIDO",
+                data_devolucao=timezone.localdate(),
+            )
+
+        self.client.force_login(self.usuario_a)
+        resposta = self.client.get("/minha-conta/")
+
+        self.assertEqual(len(resposta.context["historico"]), 5)
+        self.assertTrue(resposta.context["historico"].has_next())

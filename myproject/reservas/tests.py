@@ -1,11 +1,11 @@
 from datetime import timedelta
 from unittest.mock import patch
-
 from django.test import TestCase
 from django.utils import timezone
-
-from biblioteca.models import Categoria, Livro, Membro
+from biblioteca.models import Categoria, Livro, Membro, Curso
 from reservas.models import Reserva
+from django.contrib.auth import get_user_model
+from django.urls import reverse
 
 
 class ReservaTests(TestCase):
@@ -291,3 +291,89 @@ class QuantidadeLivreParaReservaTests(TestCase):
         self.livro.refresh_from_db()
         self.assertEqual(self.livro.qtd_disponivel, 3)
         self.assertTrue(self.livro.disponivel)
+
+class CancelarReservaViewTests(TestCase):
+    def setUp(self):
+        self.curso = Curso.objects.create(nome="Curso de teste")
+
+        self.usuario = get_user_model().objects.create_user(
+            username="usuario_teste",
+            password="senha123",
+        )
+
+        self.membro = Membro.objects.create(
+            usuario=self.usuario,
+            nome_completo="Usuário Teste",
+            tipo_membro="ALUNO",
+            email="usuario@example.com",
+            ra="12345",
+            curso=self.curso,
+            periodo=1,
+        )
+
+        self.categoria = Categoria.objects.create(nome="Categoria de teste")
+        self.livro = Livro.objects.create(
+            titulo="Livro de teste",
+            categoria=self.categoria,
+            qtd_total=5,
+            qtd_disponivel=5,
+        )
+
+        self.reserva = Reserva.objects.create(
+            membro=self.membro,
+            livro=self.livro,
+        )
+
+    def test_usuario_pode_cancelar_propria_reserva_na_fila(self):
+        self.client.force_login(self.usuario)
+
+        resposta = self.client.post(
+            reverse("reservas:cancelar", args=[self.reserva.pk])
+        )
+
+        self.reserva.refresh_from_db()
+
+        self.assertEqual(self.reserva.status, Reserva.Status.CANCELADA)
+        self.assertEqual(resposta.status_code, 302)
+
+    def test_usuario_nao_pode_cancelar_reserva_de_outra_pessoa(self):
+        outro_membro = Membro.objects.create(
+            nome_completo="Outro Usuário",
+            tipo_membro="ALUNO",
+            email="outro@example.com",
+            ra="67890",
+            curso=self.curso,
+            periodo=2,
+        )
+
+        self.reserva.membro = outro_membro
+        self.reserva.save()
+
+        self.client.force_login(self.usuario)
+
+        resposta = self.client.post(
+            reverse("reservas:cancelar", args=[self.reserva.pk])
+        )
+
+        self.reserva.refresh_from_db()
+
+        self.assertEqual(resposta.status_code, 404)
+        self.assertEqual(self.reserva.status, Reserva.Status.NA_FILA)
+
+    def test_nao_pode_cancelar_reserva_aguardando_retirada(self):
+        self.reserva.status = Reserva.Status.AGUARDANDO_RETIRADA
+        self.reserva.save()
+
+        self.client.force_login(self.usuario)
+
+        resposta = self.client.post(
+            reverse("reservas:cancelar", args=[self.reserva.pk])
+        )
+
+        self.reserva.refresh_from_db()
+
+        self.assertEqual(resposta.status_code, 302)
+        self.assertEqual(
+            self.reserva.status,
+            Reserva.Status.AGUARDANDO_RETIRADA,
+        )
