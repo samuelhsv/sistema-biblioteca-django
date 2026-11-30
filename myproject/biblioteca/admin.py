@@ -220,42 +220,42 @@ class EmprestimoAdmin(SimpleHistoryAdmin):
             f"{total} empréstimo(s) atualizado(s) para ATRASADO."
         )
 
-        @admin.action(description="Renovar empréstimos selecionados")
-        def renovar_selecionados(self, request, queryset):
-            renovados = 0
-            motivos_ignorados = {}
+    @admin.action(description="Renovar empréstimos selecionados")
+    def renovar_selecionados(self, request, queryset):
+        renovados = 0
+        motivos_ignorados = {}
 
-            for emprestimo in queryset:
-                pode_renovar, motivo = emprestimo.pode_renovar()
+        for emprestimo in queryset:
+            pode_renovar, motivo = emprestimo.pode_renovar()
 
-                if not pode_renovar:
-                    motivos_ignorados[motivo] = (
-                        motivos_ignorados.get(motivo, 0) + 1
-                    )
-                    continue
+            if not pode_renovar:
+                motivos_ignorados[motivo] = (
+                    motivos_ignorados.get(motivo, 0) + 1
+                )
+                continue
 
-                try:
-                    emprestimo.renovar()
-                    renovados += 1
-                except ValidationError as erro:
-                    motivo = "; ".join(erro.messages)
-                    motivos_ignorados[motivo] = (
-                        motivos_ignorados.get(motivo, 0) + 1
-                    )
-
-            if renovados:
-                self.message_user(
-                    request,
-                    f"{renovados} empréstimo(s) renovado(s) com sucesso.",
-                    messages.SUCCESS,
+            try:
+                emprestimo.renovar()
+                renovados += 1
+            except ValidationError as erro:
+                motivo = "; ".join(erro.messages)
+                motivos_ignorados[motivo] = (
+                    motivos_ignorados.get(motivo, 0) + 1
                 )
 
-            for motivo, quantidade in motivos_ignorados.items():
-                self.message_user(
-                    request,
-                    f"{quantidade} empréstimo(s) não renovado(s): {motivo}",
-                    messages.WARNING,
-                )
+        if renovados:
+            self.message_user(
+                request,
+                f"{renovados} empréstimo(s) renovado(s) com sucesso.",
+                messages.SUCCESS,
+            )
+
+        for motivo, quantidade in motivos_ignorados.items():
+            self.message_user(
+                request,
+                f"{quantidade} empréstimo(s) não renovado(s): {motivo}",
+                messages.WARNING,
+            )
 
 @admin.register(Livro)
 class LivroAdmin(SimpleHistoryAdmin):
