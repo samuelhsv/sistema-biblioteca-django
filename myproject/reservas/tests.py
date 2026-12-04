@@ -1,8 +1,11 @@
 from datetime import timedelta
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 from unittest.mock import patch
 from . import services
 
-from django.test import TestCase
+from django.db import close_old_connections
+from django.test import TestCase, TransactionTestCase
 from django.utils import timezone
 from django.urls import reverse
 
@@ -372,6 +375,60 @@ class SolicitarTests(ReservaBaseTest):
 
         with self.assertRaises(ValidationError):
             services.solicitar(self.m1, self.livro)
+
+
+class SolicitarConcorrenciaTests(TransactionTestCase):
+    reset_sequences = True
+
+    def setUp(self):
+        curso = Curso.objects.create(nome="Ciência da Computação")
+        self.livro = Livro.objects.create(
+            titulo="Último exemplar", qtd_total=1, qtd_disponivel=1
+        )
+        self.membros = [
+            Membro.objects.create(
+                nome_completo=f"Aluno {numero}",
+                tipo_membro="ALUNO",
+                ra=f"RA_CONCORRENCIA_{numero}",
+                curso=curso,
+                periodo=1,
+            )
+            for numero in (1, 2)
+        ]
+
+    def test_duas_pessoas_concorrentes_disputam_a_unica_vaga(self):
+        barreira = Barrier(2)
+        livro_id = self.livro.pk
+        membro_ids = [membro.pk for membro in self.membros]
+
+        def solicitar_concorrente(membro_id):
+            close_old_connections()
+            try:
+                membro = Membro.objects.get(pk=membro_id)
+                livro = Livro.objects.get(pk=livro_id)
+                barreira.wait(timeout=5)
+                return services.solicitar(membro, livro).status
+            finally:
+                close_old_connections()
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            futures = [
+                executor.submit(solicitar_concorrente, membro_id)
+                for membro_id in membro_ids
+            ]
+            statuses = [future.result(timeout=15) for future in futures]
+
+        self.assertCountEqual(
+            statuses,
+            [Reserva.Status.AGUARDANDO_RETIRADA, Reserva.Status.NA_FILA],
+        )
+        self.assertEqual(
+            Reserva.objects.filter(
+                livro=self.livro,
+                status=Reserva.Status.AGUARDANDO_RETIRADA,
+            ).count(),
+            1,
+        )
 
 
 class ViewsTests(ReservaBaseTest):
