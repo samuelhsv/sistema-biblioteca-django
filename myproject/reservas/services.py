@@ -1,11 +1,14 @@
 from datetime import timedelta
+import time
 
 from django.core.exceptions import ValidationError
-from django.db import transaction
+from django.db import OperationalError, connection, transaction
+from django.db.models import F
 from django.utils import timezone
 from dataclasses import dataclass
 from typing import Optional
 
+from biblioteca.models import Livro
 from .models import Reserva
 
 PRAZO_RETIRADA = timedelta(hours=24)
@@ -48,13 +51,35 @@ def liberar_para_retirada(reserva):
 
 
 @transaction.atomic
-def solicitar(membro, livro):
+def _solicitar_atomic(membro, livro):
+    """
+    SQLite não oferece bloqueio por linha. Este UPDATE sem alteração efetiva
+    adquire o bloqueio de escrita antes de consultar a disponibilidade.
+    """
+    Livro.objects.filter(pk=livro.pk).update(qtd_total=F("qtd_total"))
+    livro = Livro.objects.get(pk=livro.pk)
     validar_solicitacao(membro, livro)
     reserva = Reserva(membro=membro, livro=livro)
     if livro.qtd_livre_para_reserva > 0:
         liberar_para_retirada(reserva)
     reserva.save()
     return reserva
+
+
+def solicitar(membro, livro):
+    """Repete a transação quando o SQLite sinaliza conflito de escrita."""
+    tentativas = 5 if connection.vendor == "sqlite" else 1
+    for tentativa in range(tentativas):
+        try:
+            return _solicitar_atomic(membro, livro)
+        except OperationalError as erro:
+            bloqueio_sqlite = (
+                connection.vendor == "sqlite"
+                and "locked" in str(erro).lower()
+            )
+            if not bloqueio_sqlite or tentativa == tentativas - 1:
+                raise
+            time.sleep(0.05 * (tentativa + 1))
 
 
 @transaction.atomic
