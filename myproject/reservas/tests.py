@@ -377,6 +377,28 @@ class SolicitarTests(ReservaBaseTest):
             services.solicitar(self.m1, self.livro)
 
 
+class FilaNaoPodeSerFuradaTests(ReservaBaseTest):
+    def test_quem_chega_depois_nao_fura_a_fila(self):
+        m3 = Membro.objects.create(
+            nome_completo="Aluno Três",
+            tipo_membro="ADMIN",
+        )
+        Emprestimo.objects.create(membro=m3, livro=self.livro)
+        r1 = services.solicitar(self.m1, self.livro)
+
+        # Simula a devolução sem executar a promoção que pertence à RES-03.
+        Livro.objects.filter(pk=self.livro.pk).update(
+            qtd_disponivel=1,
+            disponivel=True,
+        )
+        r2 = services.solicitar(self.m2, self.livro)
+
+        r1.refresh_from_db()
+        r2.refresh_from_db()
+        self.assertEqual(r1.status, Reserva.Status.NA_FILA)
+        self.assertEqual(r2.status, Reserva.Status.NA_FILA)
+
+
 class SolicitarConcorrenciaTests(TransactionTestCase):
     reset_sequences = True
 
