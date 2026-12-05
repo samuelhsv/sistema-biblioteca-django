@@ -59,8 +59,12 @@ def _solicitar_atomic(membro, livro):
     Livro.objects.filter(pk=livro.pk).update(qtd_total=F("qtd_total"))
     livro = Livro.objects.get(pk=livro.pk)
     validar_solicitacao(membro, livro)
+    fila_vazia = not Reserva.objects.filter(
+        livro=livro,
+        status=Reserva.Status.NA_FILA,
+    ).exists()
     reserva = Reserva(membro=membro, livro=livro)
-    if livro.qtd_livre_para_reserva > 0:
+    if fila_vazia and livro.qtd_livre_para_reserva > 0:
         liberar_para_retirada(reserva)
     reserva.save()
     return reserva
