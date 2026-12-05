@@ -1,11 +1,16 @@
 from datetime import timedelta
+from io import StringIO
 from unittest.mock import patch
 
+from django.contrib.auth import get_user_model
+from django.core.management import call_command
 from django.test import TestCase
+from django.urls import reverse
 from django.utils import timezone
 
-from biblioteca.models import Categoria, Livro, Membro
+from biblioteca.models import Categoria, Emprestimo, Livro, Membro
 from reservas.models import Reserva
+from reservas.services import expirar_reservas_vencidas
 
 
 class ReservaTests(TestCase):
@@ -50,6 +55,134 @@ class ReservaTests(TestCase):
 
         self.assertEqual(reserva.status, Reserva.Status.NA_FILA)
         self.assertIsNotNone(reserva.criada_em)
+
+    def test_expira_apenas_reservas_aguardando_com_prazo_atingido(self):
+        agora = timezone.now()
+        aguardando = Reserva.Status.AGUARDANDO_RETIRADA
+        primeira = self.criar_reserva(status=aguardando, expira_em=agora)
+        segunda = self.criar_reserva(
+            membro=self.membros[1],
+            status=aguardando,
+            expira_em=agora - timedelta(seconds=1),
+        )
+        preservadas = [
+            self.criar_reserva(status=aguardando, expira_em=agora + timedelta(seconds=1)),
+            self.criar_reserva(status=aguardando),
+            self.criar_reserva(
+                livro=self.outro_livro, status=Reserva.Status.NA_FILA, expira_em=agora
+            ),
+        ]
+        estados = [reserva.status for reserva in preservadas]
+
+        with patch("reservas.services.now", return_value=agora):
+            self.assertEqual(expirar_reservas_vencidas(), (2, {self.livro.pk}))
+            self.assertEqual(expirar_reservas_vencidas(), (0, set()))
+
+        for reserva in (primeira, segunda):
+            reserva.refresh_from_db()
+            self.assertEqual(reserva.status, Reserva.Status.EXPIRADA)
+            self.assertEqual(reserva.encerrada_em, agora)
+            self.assertEqual(reserva.history.first().status, Reserva.Status.EXPIRADA)
+
+        for reserva, estado in zip(preservadas, estados):
+            reserva.refresh_from_db()
+            self.assertEqual(reserva.status, estado)
+            self.assertIsNone(reserva.encerrada_em)
+
+    def test_expiracao_promove_a_fila_sem_ultrapassar_o_estoque(self):
+        agora = timezone.now()
+        aguardando = Reserva.Status.AGUARDANDO_RETIRADA
+        for membro in self.membros[:2]:
+            self.criar_reserva(
+                membro=membro, status=aguardando, expira_em=agora
+            )
+        no_prazo = self.criar_reserva(
+            membro=self.membros[2], status=aguardando,
+            expira_em=agora + timedelta(hours=1),
+        )
+        sem_prazo = self.criar_reserva(membro=self.membros[3], status=aguardando)
+        fila = [self.criar_reserva(membro=membro) for membro in self.membros[:2]]
+        Reserva.objects.filter(pk__in=[r.pk for r in fila]).update(criada_em=agora)
+        outro = self.criar_reserva(livro=self.outro_livro)
+
+        with patch("reservas.services.now", return_value=agora):
+            self.assertEqual(expirar_reservas_vencidas(), (2, {self.livro.pk}))
+            self.assertEqual(expirar_reservas_vencidas(), (0, set()))
+
+        primeira, segunda = fila
+        primeira.refresh_from_db()
+        self.assertEqual(primeira.status, aguardando)
+        self.assertEqual(primeira.expira_em, agora + timedelta(hours=24))
+        self.assertEqual(primeira.history.first().status, aguardando)
+        for reserva in (segunda, outro):
+            reserva.refresh_from_db()
+            self.assertEqual(reserva.status, Reserva.Status.NA_FILA)
+        for reserva in (no_prazo, sem_prazo):
+            reserva.refresh_from_db()
+            self.assertEqual(reserva.status, aguardando)
+
+        self.livro.refresh_from_db()
+        self.assertEqual(self.livro.qtd_disponivel, 3)
+        self.assertEqual(self.livro.qtd_livre_para_reserva, 0)
+
+    def test_inicio_e_catalogo_processam_vencidas(self):
+        for rota in ("portal:inicio", "portal:catalogo"):
+            with self.subTest(rota=rota):
+                reserva = self.criar_reserva(
+                    status=Reserva.Status.AGUARDANDO_RETIRADA,
+                    expira_em=timezone.now() - timedelta(hours=1),
+                )
+
+                self.assertEqual(self.client.get(reverse(rota)).status_code, 200)
+
+                reserva.refresh_from_db()
+                self.assertEqual(reserva.status, Reserva.Status.EXPIRADA)
+
+    def test_lista_e_acao_do_admin_processam_vencidas(self):
+        admin = get_user_model().objects.create_superuser(
+            username="admin-reservas", password="senha-de-teste",
+        )
+        self.client.force_login(admin)
+        url = reverse("admin:reservas_reserva_changelist")
+        vencida = {
+            "status": Reserva.Status.AGUARDANDO_RETIRADA,
+            "expira_em": timezone.now() - timedelta(hours=1),
+        }
+        pela_lista = self.criar_reserva(**vencida)
+        self.assertEqual(self.client.get(url).status_code, 200)
+        pela_lista.refresh_from_db()
+        self.assertEqual(pela_lista.status, Reserva.Status.EXPIRADA)
+
+        pela_acao = self.criar_reserva(**vencida)
+        resposta = self.client.post(url, {
+            "action": "processar_reservas_vencidas",
+            "_selected_action": pela_lista.pk,
+        }, follow=True)
+
+        self.assertContains(resposta, "Reservas expiradas: 1.")
+        pela_acao.refresh_from_db()
+        self.assertEqual(pela_acao.status, Reserva.Status.EXPIRADA)
+
+    def test_rotinas_diarias_atualiza_emprestimos_e_reservas(self):
+        emprestimo = Emprestimo.objects.create(
+            membro=self.membros[0], livro=self.outro_livro,
+        )
+        Emprestimo.objects.filter(pk=emprestimo.pk).update(
+            data_prevista_devolucao=timezone.localdate() - timedelta(days=1),
+        )
+        reserva = self.criar_reserva(
+            status=Reserva.Status.AGUARDANDO_RETIRADA,
+            expira_em=timezone.now() - timedelta(hours=1),
+        )
+        saida = StringIO()
+
+        call_command("rotinas_diarias", stdout=saida)
+
+        emprestimo.refresh_from_db()
+        reserva.refresh_from_db()
+        self.assertEqual(emprestimo.status, "ATRASADO")
+        self.assertEqual(reserva.status, Reserva.Status.EXPIRADA)
+        self.assertIn("Reservas expiradas: 1.", saida.getvalue())
 
     def test_tokens_sao_diferentes(self):
         primeira = self.criar_reserva(membro=self.membros[0])
