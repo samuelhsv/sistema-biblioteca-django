@@ -3,6 +3,7 @@ from django.db import models, transaction
 from django.utils import timezone
 from django.utils.html import format_html
 from simple_history.admin import SimpleHistoryAdmin
+from django.core.exceptions import ValidationError
 
 from .models import Autor, Categoria, Curso, Emprestimo, Livro, Membro
 
@@ -136,7 +137,10 @@ class EmprestimoAdmin(SimpleHistoryAdmin):
     )
     autocomplete_fields = ("membro", "livro")
     list_select_related = ("membro", "livro")
-    actions = ("marcar_como_devolvido", "atualizar_atrasos_agora")
+    actions = ("marcar_como_devolvido", 
+               "atualizar_atrasos_agora", 
+               "renovar_selecionados",
+               )
 
     @admin.display(description="Status", ordering="status")
     def status_colorido(self, obj):
@@ -216,6 +220,42 @@ class EmprestimoAdmin(SimpleHistoryAdmin):
             f"{total} empréstimo(s) atualizado(s) para ATRASADO."
         )
 
+    @admin.action(description="Renovar empréstimos selecionados")
+    def renovar_selecionados(self, request, queryset):
+        renovados = 0
+        motivos_ignorados = {}
+
+        for emprestimo in queryset:
+            pode_renovar, motivo = emprestimo.pode_renovar()
+
+            if not pode_renovar:
+                motivos_ignorados[motivo] = (
+                    motivos_ignorados.get(motivo, 0) + 1
+                )
+                continue
+
+            try:
+                emprestimo.renovar()
+                renovados += 1
+            except ValidationError as erro:
+                motivo = "; ".join(erro.messages)
+                motivos_ignorados[motivo] = (
+                    motivos_ignorados.get(motivo, 0) + 1
+                )
+
+        if renovados:
+            self.message_user(
+                request,
+                f"{renovados} empréstimo(s) renovado(s) com sucesso.",
+                messages.SUCCESS,
+            )
+
+        for motivo, quantidade in motivos_ignorados.items():
+            self.message_user(
+                request,
+                f"{quantidade} empréstimo(s) não renovado(s): {motivo}",
+                messages.WARNING,
+            )
 
 @admin.register(Livro)
 class LivroAdmin(SimpleHistoryAdmin):

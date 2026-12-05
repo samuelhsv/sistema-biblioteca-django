@@ -5,5 +5,5 @@ app_name = 'portal'
 
 urlpatterns = [
     path('', views.inicio, name='inicio'),
-    path('catalogo/', views.catalogo, name='catalogo'),
+    path('catalogo/', views.CatalogoView.as_view(), name='catalogo'),
 ]
