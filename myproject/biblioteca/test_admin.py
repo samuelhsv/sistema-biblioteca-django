@@ -91,6 +91,49 @@ class PainelAdministrativoTests(TestCase):
         livro.refresh_from_db()
         self.assertEqual(livro.qtd_disponivel, 3)
 
+    def test_emprestimo_no_admin_inicia_com_zero_renovacoes(self):
+        livro = Livro.objects.create(titulo="Novo empréstimo", qtd_total=3)
+        data = timezone.localdate()
+        resposta = self.client.post(reverse("admin:biblioteca_emprestimo_add"), {
+            "membro": self.membro.pk,
+            "livro": livro.pk,
+            "data_emprestimo_0": data.isoformat(),
+            "data_emprestimo_1": "12:00:00",
+            "data_prevista_devolucao": data.isoformat(),
+            "status": "EMPRESTADO",
+            "_save": "Salvar",
+        })
+        self.assertEqual(resposta.status_code, 302)
+        self.assertEqual(Emprestimo.objects.get(livro=livro).qtd_renovacoes, 0)
+        livro.refresh_from_db()
+        self.assertEqual(livro.qtd_disponivel, 2)
+
+    def test_editar_total_ajusta_saldo_e_preserva_exemplar_emprestado(self):
+        livro = Livro.objects.create(
+            titulo="Estoque editável", categoria=self.categoria, qtd_total=3,
+        )
+        livro.autores.add(self.autor)
+        Emprestimo.objects.create(livro=livro, membro=self.membro)
+        url = reverse("admin:biblioteca_livro_change", args=[livro.pk])
+        dados = {
+            "titulo": livro.titulo,
+            "autores": [self.autor.pk],
+            "categoria": self.categoria.pk,
+            "qtd_total": 1,
+            "disponivel": "on",
+        }
+        self.assertEqual(self.client.post(url, dados).status_code, 302)
+        livro.refresh_from_db()
+        self.assertEqual((livro.qtd_total, livro.qtd_disponivel, livro.disponivel), (1, 0, False))
+
+        dados["qtd_total"] = 0
+        resposta = self.client.post(url, dados)
+        self.assertFormError(resposta.context["adminform"].form, "qtd_total", [
+            "O novo total deve preservar os exemplares emprestados e reservados para retirada."
+        ])
+        livro.refresh_from_db()
+        self.assertEqual((livro.qtd_total, livro.qtd_disponivel), (1, 0))
+
     def test_acao_verifica_inconsistencia_do_estoque(self):
         livro = Livro.objects.create(
             titulo="Livro com estoque inconsistente",

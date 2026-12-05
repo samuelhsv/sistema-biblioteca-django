@@ -1,5 +1,6 @@
+from django import forms
 from django.contrib import admin, messages
-from django.db import models, transaction
+from django.db import models, router, transaction
 from django.utils import timezone
 from django.utils.html import format_html
 from simple_history.admin import SimpleHistoryAdmin
@@ -119,6 +120,7 @@ class MembroAdmin(SimpleHistoryAdmin):
 
 @admin.register(Emprestimo)
 class EmprestimoAdmin(SimpleHistoryAdmin):
+    readonly_fields = ("qtd_renovacoes",)
     list_display = (
         "membro",
         "livro",
@@ -257,8 +259,37 @@ class EmprestimoAdmin(SimpleHistoryAdmin):
                 messages.WARNING,
             )
 
+class LivroAdminForm(forms.ModelForm):
+    def clean_qtd_total(self):
+        total = self.cleaned_data["qtd_total"]
+        self.saldo_anterior = None
+        if self.instance._state.adding:
+            self.saldo_disponivel = total
+            return total
+
+        # O Django mantém o POST do admin em uma transação até salvar o livro.
+        banco = router.db_for_write(Livro, instance=self.instance)
+        atual = Livro.objects.using(banco).select_for_update().get(pk=self.instance.pk)
+        self.saldo_anterior = atual.qtd_disponivel
+        self.disponivel_anterior = atual.disponivel
+        diferenca = total - atual.qtd_total
+        saldo = atual.qtd_disponivel + diferenca
+        if diferenca:
+            protegidos = atual.qtd_disponivel - atual.qtd_livre_para_reserva
+            if saldo < protegidos:
+                raise ValidationError(
+                    "O novo total deve preservar os exemplares emprestados e reservados para retirada."
+                )
+            if saldo > total:
+                raise ValidationError("Confira o estoque atual antes de alterar a quantidade total.")
+
+        self.saldo_disponivel = saldo
+        return total
+
+
 @admin.register(Livro)
 class LivroAdmin(SimpleHistoryAdmin):
+    form = LivroAdminForm
     fields = (
         "capa",
         "image_preview",
@@ -284,10 +315,11 @@ class LivroAdmin(SimpleHistoryAdmin):
     actions = ["verificar_consistencia_estoque"]
 
     def save_model(self, request, obj, form, change):
-        if not change:
-            obj.qtd_disponivel = obj.qtd_total
-            if obj.qtd_disponivel == 0:
-                obj.disponivel = False
+        obj.qtd_disponivel = form.saldo_disponivel
+        if obj.qtd_disponivel == 0:
+            obj.disponivel = False
+        elif change and "disponivel" not in form.changed_data:
+            obj.disponivel = form.saldo_anterior == 0 or form.disponivel_anterior
 
         super().save_model(request, obj, form, change)
 
@@ -327,5 +359,3 @@ class LivroAdmin(SimpleHistoryAdmin):
                 request,
                 "Estoque consistente para todos os livros selecionados."
             )
-
-    

@@ -30,6 +30,14 @@ class Autor(models.Model):
 
 
 class Livro(models.Model):
+    def __init__(self, *args, **kwargs):
+        # Objetos lidos do banco já trazem o saldo gravado.
+        if not args and "qtd_total" in kwargs and "qtd_disponivel" not in kwargs:
+            kwargs["qtd_disponivel"] = kwargs["qtd_total"]
+            if kwargs["qtd_total"] == 0:
+                kwargs.setdefault("disponivel", False)
+        super().__init__(*args, **kwargs)
+
     titulo = models.CharField(max_length=200)
 
     capa = models.ImageField(
