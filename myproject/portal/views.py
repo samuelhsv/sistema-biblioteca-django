@@ -1,12 +1,13 @@
 
 from django.shortcuts import render
-from biblioteca.models import Livro, Categoria
-from reservas.services import expirar_reservas_vencidas
-from django.db.models import Q, Count, F, Value
+from django.db.models import Q, Count, F, Value, Exists, OuterRef
 from django.views.generic import ListView, DetailView
 from django.db.models.functions import Greatest, Concat
-from reservas.models import Reserva
+
+from biblioteca.models import Livro, Categoria, Autor
 from biblioteca.utils import obter_membro
+from reservas.services import expirar_reservas_vencidas, situacao_reserva, Situacao
+from reservas.models import Reserva
 
 
 class CatalogoView(ListView):
@@ -17,7 +18,7 @@ class CatalogoView(ListView):
 
     def get_queryset(self):
         expirar_reservas_vencidas()
-        
+
         qs = Livro.objects.select_related(
             'categoria'
         ).prefetch_related(
@@ -47,16 +48,23 @@ class CatalogoView(ListView):
         termo = self.request.GET.get('q', '').strip()
 
         if termo:
+            autores_encontrados = Livro.objects.filter(
+    pk=OuterRef('pk')
+).annotate(
+    nome_completo=Concat(
+        'autores__primeiro_nome',
+        Value(' '),
+        'autores__sobrenome'
+    )
+).filter(
+    nome_completo__icontains=termo
+)
             qs = qs.annotate(
-                nome_autor=Concat(
-                    'autores__primeiro_nome',
-                    Value(' '),
-                    'autores__sobrenome'
-                )
+                autor_encontrado=Exists(autores_encontrados)
             ).filter(
                 Q(titulo__icontains=termo) |
-                Q(nome_autor__icontains=termo)
-            ).distinct()
+                Q(autor_encontrado=True)
+            )
 
         categoria = self.request.GET.get('categoria')
 
@@ -103,11 +111,8 @@ class DetalheLivroView(DetailView):
         context = super().get_context_data(**kwargs)
 
         membro = obter_membro(self.request)
-
-        context['possui_pendencia'] = (
-            membro.possui_pendencia() if membro else False
-        )
-        context['qtd_livre'] = self.object.qtd_livre_para_reserva
+        context['situacao'] = situacao_reserva(membro, self.object)
+        context['Situacao'] = Situacao
 
         return context
 
@@ -136,4 +141,3 @@ def inicio(request):
         'total_categorias': total_categorias,
         'livros_recentes': livros_recentes
     })
-

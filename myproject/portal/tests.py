@@ -1,12 +1,11 @@
 
 from django.test import TestCase
 from django.urls import reverse
-from biblioteca.models import Categoria, Livro, Autor, Membro
+from biblioteca.models import Categoria, Livro, Autor, Membro, Curso, Emprestimo
 from reservas.models import Reserva
 from datetime import timedelta
 from django.contrib.auth.models import User
 from django.utils import timezone
-from biblioteca.models import Curso, Emprestimo
 
 
 class PaginaInicialTest(TestCase):
@@ -135,6 +134,7 @@ class CatalogoTest(TestCase):
             membro=membro,
             status=Reserva.Status.AGUARDANDO_RETIRADA
         )
+
         outro_membro = Membro.objects.create(tipo_membro='ADMIN')
 
         Reserva.objects.create(
@@ -287,6 +287,36 @@ class DetalheLivroTest(TestCase):
             resposta,
             f'?next={self.livro.get_absolute_url()}'
         )
+
+    def test_membro_com_exemplar_disponivel_ve_botao_solicitar(self):
+        curso = Curso.objects.create(nome="Ciência da Computação")
+
+        usuario = User.objects.create_user(
+            username="joao",
+            password="senha123"
+        )
+
+        Membro.objects.create(
+            nome_completo="João Souza",
+            tipo_membro="ALUNO",
+            ra="54321",
+            curso=curso,
+            periodo=2,
+            usuario=usuario,
+        )
+
+        self.client.force_login(usuario)
+
+        resposta = self.client.get(
+            reverse(
+                'portal:detalhe_livro',
+                kwargs={'pk': self.livro.pk}
+            )
+        )
+
+        self.assertEqual(resposta.status_code, 200)
+        self.assertContains(resposta, "Há exemplares disponíveis para solicitação.")
+        self.assertContains(resposta, "Solicitar empréstimo")
 
     def test_membro_com_devolucao_pendente_ve_aviso(self):
         curso = Curso.objects.create(

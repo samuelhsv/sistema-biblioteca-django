@@ -41,43 +41,109 @@
 
             <div class="detalhe-quantidades">
 
-    <div>
-        <span>Total de exemplares</span>
-        <strong>{{ livro.qtd_total }}</strong>
-    </div>
+                <div>
+                    <span>Total de exemplares</span>
+                    <strong>{{ livro.qtd_total }}</strong>
+                </div>
 
-    <div>
-        <span>Disponíveis</span>
-        <strong>{{ livro.qtd_disponivel }}</strong>
-    </div>
+                <div>
+                    <span>Disponíveis</span>
+                    <strong>{{ livro.qtd_disponivel }}</strong>
+                </div>
 
-    <div>
-        <span>Pessoas na fila</span>
-        <strong>{{ livro.reservas_na_fila }}</strong>
-    </div>
+                <div>
+                    <span>Pessoas na fila</span>
+                    <strong>{{ situacao.fila }}</strong>
+                </div>
 
-</div>
+            </div>
 
             <div class="detalhe-reserva">
-    <h3>Situação da reserva</h3>
 
-    {% if not user.is_authenticated %}
-    <a href="{% url 'login' %}?next={{ livro.get_absolute_url|urlencode }}">
-        Entre para solicitar
-    </a>
-{% elif possui_pendencia %}
-    <p>Você possui uma devolução pendente e não pode solicitar novos empréstimos.</p>
-    <button type="button" disabled>Solicitação indisponível</button>
+                <h3>Situação da reserva</h3>
 
-    {% elif qtd_livre > 0 %}
-    <p>Há exemplares disponíveis para solicitação.</p>
-    <button type="button" disabled>Em breve</button>
-{% else %}
-    <p>Não há exemplares disponíveis no momento.</p>
-    <button type="button" disabled>Entrar na fila ({{ livro.reservas_na_fila }} pessoas)</button>
-{% endif %}
+                {% if situacao.codigo == Situacao.SEM_LOGIN %}
 
-</div>
+                    {% if user.is_authenticated %}
+                        <p>Seu usuário não está vinculado a um membro da biblioteca.</p>
+                    {% else %}
+                        <a href="{% url 'login' %}?next={{ livro.get_absolute_url|urlencode }}">
+                            Entre para solicitar
+                        </a>
+                    {% endif %}
+
+                {% elif situacao.codigo == Situacao.PENDENCIA %}
+
+                    <p>Você possui uma devolução pendente e não pode solicitar novos empréstimos.</p>
+                    <button type="button" disabled>Solicitação indisponível</button>
+
+                {% elif situacao.codigo == Situacao.AGUARDANDO_RETIRADA %}
+
+                    <p>Seu exemplar está aguardando retirada.</p>
+
+                    <p>
+                        Retire até
+                        {{ situacao.reserva.expira_em|date:"d/m \\à\\s H:i" }}.
+                    </p>
+
+                    <form method="POST" action="{% url 'reservas:cancelar' situacao.reserva.pk %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="next" value="{{ livro.get_absolute_url }}">
+                        <button type="submit">Cancelar reserva</button>
+                    </form>
+
+                {% elif situacao.codigo == Situacao.NA_FILA %}
+
+                    {% if situacao.reserva %}
+
+                        <p>Você é o nº {{ situacao.posicao }} da fila.</p>
+
+                        <form method="POST" action="{% url 'reservas:cancelar' situacao.reserva.pk %}">
+                            {% csrf_token %}
+                            <input type="hidden" name="next" value="{{ livro.get_absolute_url }}">
+                            <button type="submit">Cancelar reserva</button>
+                        </form>
+
+                    {% else %}
+
+                        <p>Não há exemplares disponíveis no momento.</p>
+
+                        <form method="POST" action="{% url 'reservas:solicitar' livro.pk %}">
+                            {% csrf_token %}
+                            <input type="hidden" name="next" value="{{ livro.get_absolute_url }}">
+                            <button type="submit">
+                                Entrar na fila ({{ situacao.fila }} pessoas)
+                            </button>
+                        </form>
+
+                    {% endif %}
+
+                {% elif situacao.codigo == Situacao.LIVRE %}
+
+                    <p>Há exemplares disponíveis para solicitação.</p>
+
+                    <form method="POST" action="{% url 'reservas:solicitar' livro.pk %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="next" value="{{ livro.get_absolute_url }}">
+                        <button type="submit">Solicitar empréstimo</button>
+                    </form>
+
+                {% elif situacao.codigo == Situacao.SEM_EXEMPLAR %}
+
+                    <p>Não há exemplares disponíveis no momento.</p>
+
+                    <form method="POST" action="{% url 'reservas:solicitar' livro.pk %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="next" value="{{ livro.get_absolute_url }}">
+                        <button type="submit">
+                            Entrar na fila ({{ situacao.fila }} pessoas)
+                        </button>
+                    </form>
+
+                {% endif %}
+
+            </div>
+
         </div>
 
     </section>

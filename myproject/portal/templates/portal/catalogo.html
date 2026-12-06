@@ -107,10 +107,7 @@
                         </span>
                     {% else %}
                         <span class="selo selo--off">
-                            Indisponível
-                        </span>
-                        <span>
-                            {{ livro.reservas_na_fila }} na fila
+                            Indisponível{% if livro.reservas_na_fila > 0 %} · {{ livro.reservas_na_fila }} na fila{% endif %}
                         </span>
                     {% endif %}
                 </div>
