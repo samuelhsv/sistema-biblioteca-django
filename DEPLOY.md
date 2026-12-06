@@ -135,3 +135,23 @@ Se não houver confirmação até 24 h depois do lembrete, a reserva renova.
 **Se o site já saiu do ar:** entre na conta e clique no mesmo botão; o site deve voltar. Depois, descubra por que o lembrete falhou.
 
 **Prazo do projeto:** última renovação em 13/12, antes da apresentação de 17/12.
+
+## 9. Rotina diária de empréstimos e reservas
+
+A partir de `myproject/`, com o ambiente virtual do site ativo, execute:
+
+```bash
+python manage.py rotinas_diarias
+```
+
+O comando marca empréstimos atrasados, encerra reservas vencidas e passa
+os exemplares liberados às primeiras pessoas da fila. No PythonAnywhere,
+se a conta oferecer tarefas agendadas, abra a aba **Tasks**, configure
+uma execução diária e use os caminhos absolutos do Python do ambiente
+virtual e do `manage.py` do ambiente correspondente.
+
+Sem tarefa agendada, execute o comando pelo console quando
+necessário. A abertura do início ou do catálogo do portal, e da lista
+de reservas no admin, também processa as reservas vencidas. No admin,
+a ação **Processar reservas vencidas agora** processa todas as reservas
+vencidas, independentemente dos itens selecionados.

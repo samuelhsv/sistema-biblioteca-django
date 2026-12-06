@@ -1,6 +1,7 @@
 
 from django.shortcuts import render
 from biblioteca.models import Livro, Categoria
+from reservas.services import expirar_reservas_vencidas
 from django.db.models import Q, Count, F, Value
 from django.views.generic import ListView, DetailView
 from django.db.models.functions import Greatest, Concat
@@ -15,6 +16,8 @@ class CatalogoView(ListView):
     paginate_by = 12
 
     def get_queryset(self):
+        expirar_reservas_vencidas()
+        
         qs = Livro.objects.select_related(
             'categoria'
         ).prefetch_related(
@@ -110,6 +113,7 @@ class DetalheLivroView(DetailView):
 
 
 def inicio(request):
+    expirar_reservas_vencidas()
     total_titulos = Livro.objects.count()
 
     total_disponiveis = sum(
@@ -132,3 +136,9 @@ def inicio(request):
         'total_categorias': total_categorias,
         'livros_recentes': livros_recentes
     })
+<<<<<<< HEAD
+=======
+
+
+
+>>>>>>> origin/develop

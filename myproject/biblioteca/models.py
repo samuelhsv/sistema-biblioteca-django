@@ -203,6 +203,7 @@ class Membro(models.Model):
         """
         self._normalizar_dados()
         super().clean_fields(exclude=exclude)
+        
 
     def clean(self):
         """Valida as regras dos perfis e a duplicidade de e-mail."""
@@ -282,6 +283,7 @@ class Membro(models.Model):
 
     def emprestimos_pendentes(self):
         hoje = timezone.localdate()
+
         return self.livros_emprestados.filter(
             models.Q(status="ATRASADO")
             | models.Q(
@@ -337,6 +339,56 @@ class Emprestimo(models.Model):
         default="EMPRESTADO",
     )
 
+    qtd_renovacoes = models.PositiveSmallIntegerField(default=0)
+
+    def prazo_do_perfil(self):
+        return {
+            "ALUNO": 14,
+            "PROFESSOR": 28,
+        }.get(self.membro.tipo_membro, 7)
+
+    def pode_renovar(self):
+        if self.status != "EMPRESTADO":
+            return False, "Somente empréstimos ativos podem ser renovados."
+    
+        if self.membro.possui_pendencia():
+            return False, "Você possui pendências e não pode renovar empréstimos."
+    
+        if self.livro.reservas.filter(status="NA_FILA").exists():
+            return False, "Este livro possui pessoas na fila de espera."
+    
+        limite = timezone.localtime(self.data_emprestimo).date() + timedelta(
+            days=settings.BIBLIOTECA_LIMITE_TOTAL_DIAS
+        )
+    
+        if self.data_prevista_devolucao >= limite:
+            return False, "Este empréstimo já atingiu o limite máximo de 30 dias."
+    
+        return True, ""
+    
+    
+    def renovar(self):
+        pode, motivo = self.pode_renovar()
+    
+        if not pode:
+            raise ValidationError(motivo)
+    
+        limite = timezone.localtime(self.data_emprestimo).date() + timedelta(
+            days=settings.BIBLIOTECA_LIMITE_TOTAL_DIAS
+        )
+    
+        nova_data = min(
+            self.data_prevista_devolucao + timedelta(days=self.prazo_do_perfil()),
+            limite,
+        )
+    
+        self.data_prevista_devolucao = nova_data
+        self.qtd_renovacoes += 1
+    
+        self.save(
+            update_fields=["data_prevista_devolucao", "qtd_renovacoes"]
+        )
+
     history = HistoricalRecords()
 
     def clean(self):
@@ -375,8 +427,9 @@ class Emprestimo(models.Model):
 
         if not self.data_prevista_devolucao and self.membro_id:
             base_date = (self.data_emprestimo or timezone.now()).date()
-            dias = {"ALUNO": 14, "PROFESSOR": 28}.get(self.membro.tipo_membro, 7)
-            self.data_prevista_devolucao = base_date + timedelta(days=dias)
+            self.data_prevista_devolucao = (
+                base_date + timedelta(days=self.prazo_do_perfil())
+            )
 
         with transaction.atomic(using=banco):
             anterior = None
@@ -407,10 +460,7 @@ class Emprestimo(models.Model):
                         raise ValidationError(
                             {"livro": "Todos os exemplares disponíveis estão reservados para a fila."}
                         )
-                    if livro.qtd_livre_para_reserva <= 0:
-                        raise ValidationError(
-                            {"livro": "Todos os exemplares disponíveis estão reservados para a fila."}
-                        )
+                        
                     livro.qtd_disponivel -= 1
                 else:
                     livro.qtd_disponivel = min(
@@ -439,3 +489,4 @@ class Emprestimo(models.Model):
             f"{self.livro.titulo} emprestado para "
             f"{self.membro.nome_completo} ({self.status})"
         )
+
