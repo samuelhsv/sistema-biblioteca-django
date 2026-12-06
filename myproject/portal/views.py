@@ -136,9 +136,4 @@ def inicio(request):
         'total_categorias': total_categorias,
         'livros_recentes': livros_recentes
     })
-<<<<<<< HEAD
-=======
 
-
-
->>>>>>> origin/develop
