@@ -1,9 +1,12 @@
+
 from django.shortcuts import render
 from biblioteca.models import Livro, Categoria
 from django.db.models import Q, Count, F, Value
-from django.views.generic import ListView
+from django.views.generic import ListView, DetailView
 from django.db.models.functions import Greatest, Concat
 from reservas.models import Reserva
+from biblioteca.utils import obter_membro
+
 
 class CatalogoView(ListView):
     model = Livro
@@ -72,6 +75,38 @@ class CatalogoView(ListView):
 
         return context
 
+
+class DetalheLivroView(DetailView):
+    model = Livro
+    template_name = 'portal/detalhe_livro.html'
+    context_object_name = 'livro'
+
+    def get_queryset(self):
+        return Livro.objects.select_related(
+            'categoria'
+        ).prefetch_related(
+            'autores'
+        ).annotate(
+            reservas_na_fila=Count(
+                'reservas',
+                filter=Q(
+                    reservas__status=Reserva.Status.NA_FILA
+                ),
+                distinct=True
+            )
+        )
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+
+        membro = obter_membro(self.request)
+
+        context['possui_pendencia'] = (
+            membro.possui_pendencia() if membro else False
+        )
+        context['qtd_livre'] = self.object.qtd_livre_para_reserva
+
+        return context
 
 
 def inicio(request):

@@ -6,6 +6,7 @@ from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models, router, transaction
 from django.utils import timezone
 from simple_history.models import HistoricalRecords
+from django.urls import reverse
 
 
 class Categoria(models.Model):
@@ -83,6 +84,9 @@ class Livro(models.Model):
             self.qtd_disponivel - aguardando_retirada,
             0,
         )
+    def get_absolute_url(self):
+        return reverse('portal:detalhe_livro', kwargs={'pk': self.pk})
+
 
     def __str__(self):
         return self.titulo

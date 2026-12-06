@@ -1,3 +1,4 @@
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap');
 
 * {
     margin: 0;
@@ -870,4 +871,177 @@ main:has(.hero) .meta {
     .botao-limpar {
         flex: 1 1 120px;
     }
+}
+
+.detalhe-container {
+    max-width: 1100px;
+    margin: 35px auto;
+    padding: 20px;
+}
+
+.voltar-catalogo {
+    display: inline-block;
+    color: var(--roxo);
+    text-decoration: none;
+    font-weight: 600;
+    margin-bottom: 25px;
+}
+
+.detalhe-card {
+    display: grid;
+    grid-template-columns: 300px 1fr;
+    gap: 45px;
+    background: var(--branco);
+    padding: 40px;
+    border-radius: 18px;
+    box-shadow: 0 5px 20px rgba(0, 0, 0, 0.08);
+}
+
+.detalhe-capa {
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+}
+
+.detalhe-capa img {
+    width: 100%;
+    max-width: 280px;
+    max-height: 420px;
+    object-fit: contain;
+    border-radius: 10px;
+}
+
+.sem-capa {
+    width: 100%;
+    max-width: 280px;
+    height: 350px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--lilas);
+    color: var(--texto-suave);
+    border-radius: 10px;
+}
+
+.detalhe-informacoes h2 {
+    color: var(--titulo);
+    font-size: 30px;
+    margin-top: 0;
+}
+
+.detalhe-autores {
+    color: var(--texto-suave);
+    font-size: 17px;
+}
+
+.detalhe-categoria {
+    display: inline-block;
+    background: var(--lilas);
+    color: var(--roxo);
+    padding: 8px 16px;
+    border-radius: 20px;
+    margin: 12px 0 25px;
+}
+
+.detalhe-quantidades {
+    display: flex;
+    gap: 20px;
+    margin: 20px 0 35px;
+}
+
+.detalhe-quantidades div {
+    flex: 1;
+    background: var(--fundo);
+    padding: 18px;
+    border-radius: 12px;
+}
+
+.detalhe-quantidades span,
+.detalhe-quantidades strong {
+    display: block;
+}
+
+.detalhe-quantidades span {
+    color: var(--texto-suave);
+    font-size: 14px;
+}
+
+.detalhe-quantidades strong {
+    color: var(--roxo);
+    font-size: 25px;
+    margin-top: 8px;
+}
+
+.detalhe-reserva {
+    border-top: 1px solid var(--lilas);
+    padding-top: 20px;
+}
+
+.detalhe-reserva button {
+    background: var(--roxo);
+    color: white;
+    border: none;
+    padding: 13px 25px;
+    border-radius: 9px;
+    font-weight: 600;
+}
+
+.detalhe-reserva button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+@media (max-width: 700px) {
+    .detalhe-card {
+        grid-template-columns: 1fr;
+        padding: 25px;
+        gap: 25px;
+    }
+
+    .detalhe-quantidades {
+        flex-direction: column;
+    }
+}
+/* Tipografia dos cards do catálogo */
+
+.catalogo .livro-card {
+    font-family: 'Poppins', sans-serif;
+}
+
+.catalogo .titulo a {
+    font-family: 'Poppins', sans-serif;
+    font-size: 1.05rem;
+    font-weight: 400;
+    color: #000000;
+    line-height: 1.3;
+    text-decoration: none;
+}
+
+.catalogo .titulo a:hover {
+    text-decoration: underline;
+}
+
+.catalogo .autor {
+    font-size: 0.875rem;
+    font-weight: 400;
+    color: #666;
+}
+
+.catalogo .tag {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #6b4aa0;
+}
+
+.catalogo .selo {
+    font-family: 'Poppins', sans-serif;
+    font-size: 0.8rem;
+    font-weight: 500;
+}
+.catalogo .tag {
+    background: transparent;
+    border: none;
+    padding: 0;
+    border-radius: 0;
+    color: #6b4aa0;
 }
