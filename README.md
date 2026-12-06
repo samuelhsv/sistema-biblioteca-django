@@ -39,21 +39,17 @@ O projeto segue o princípio de **separação de responsabilidades**: regras de 
 
 ## 🧭 Status do projeto
 
-| Área | Situação |
+| Área | Situação na `develop` |
 |---|---|
-| Acervo (Livro, Autor, Categoria) | ✅ Em produção |
-| Membros (Aluno e Professor) e Empréstimos, com controle automático de estoque | ✅ Em produção |
-| Painel administrativo (Django Admin) | ✅ Em produção (em enriquecimento contínuo) |
-| Curso e período do aluno; e-mail e nome completo do professor | 🔜 Sprint 1 |
-| Portal público: layout, login, catálogo, detalhe do livro, "Minha conta" | 🔜 Sprints 1 a 3 |
-| Bloqueio por pendência, marcação automática de atrasos, renovação | 🔜 Sprints 2 e 3 |
-| Reservas, fila de espera e e-mails de aceite/recusa | 🔜 Sprints 1 a 4 |
-| [Trilha de auditoria](#auditoria-de-alterações) | ✅ Implementada no código |
-| Conferência de inventário | 🔜 Planejada |
-| Ambiente de homologação, CI e configuração segura | 🔜 Sprints 0 a 2 |
-| Otimização de consultas e revisão de segurança | 🔜 Sprint 4 |
+| Acervo e balcão | Cadastro, empréstimo, devolução e controle de estoque integrados |
+| Cadastro acadêmico | Curso e período do aluno, SIAPE, nome completo e e-mail do professor integrados |
+| Portal | Início, login e catálogo com busca, filtros e paginação integrados |
+| Circulação | Bloqueio por pendência, atualização de atrasos e renovação no admin integrados |
+| Reservas | Modelo, retirada, expiração após o prazo e promoção da fila por vencimento integrados |
+| Auditoria e inventário | Histórico de alterações, conferência física e relatório de divergências integrados |
+| Integração do portal | Solicitação e cancelamento, detalhe do livro e Minha Conta dependem das respectivas entregas |
 
-O planejamento detalhado, com tarefas, responsáveis e datas, está em [`BACKLOG_FLUI.md`](BACKLOG_FLUI.md).
+O andamento das entregas pode ser consultado nas [issues](https://github.com/samuelhsv/sistema-biblioteca-django/issues) e nas [pull requests](https://github.com/samuelhsv/sistema-biblioteca-django/pulls). O estado da implantação de cada ambiente deve ser conferido separadamente.
 
 ---
 
@@ -66,14 +62,15 @@ O planejamento detalhado, com tarefas, responsáveis e datas, está em [`BACKLOG
 - **Empréstimos como máquina de estados** (Emprestado, Devolvido, Atrasado): ao salvar, o sistema baixa ou devolve unidades ao estoque automaticamente.
 - **Prazo de devolução automático** de 7, 14 ou 28 dias, conforme o perfil do membro.
 - **Bloqueio de empréstimo** de livros com estoque zerado.
+- **Circulação no balcão** com bloqueio por pendência, atualização de atrasos e renovação conforme as regras do empréstimo.
+- **Portal** com login e catálogo público com busca, filtros e paginação.
+- **Reservas** com retirada no admin e promoção da fila por livro após expiração de uma vaga.
+- **Auditoria e inventário** com histórico de alterações e conferência física.
 
 ### Em desenvolvimento
 
-- **Portal do usuário:** login, catálogo em tempo real com busca, filtros e paginação, detalhe do livro e painel "Minha conta" (empréstimos ativos, histórico e reservas).
-- **Fila de espera inteligente:** quando um livro sem exemplares é devolvido, o próximo da fila é avisado por e-mail, com opção de **aceitar ou recusar**, e tem **24 horas** para retirar (SLA de retirada).
-- **Motor de restrições:** membros com devolução pendente ficam impedidos de novos empréstimos; empréstimos vencidos são marcados como atrasados automaticamente; renovação com **limite máximo de 1 mês**.
-- **Governança:** trilha de auditoria global (quem mudou o quê e quando) e módulo de conferência de inventário.
-- **Segurança e desempenho:** validação de e-mails, senhas com hash, otimização de consultas (`select_related` / `prefetch_related`).
+- **Portal do usuário:** detalhe do livro e Minha Conta, com empréstimos ativos, histórico e reservas.
+- **Fluxo de reservas pelo portal:** solicitação e cancelamento, promoção por devolução ou cancelamento e aviso ao próximo da fila por e-mail.
 
 ---
 
@@ -88,7 +85,7 @@ O projeto usa a arquitetura **MVT** (Model-View-Template) do Django.
 - **Integridade referencial:**
   - Entidades de dependência absoluta usam `on_delete=models.CASCADE` (um empréstimo não existe sem o livro e o membro).
   - Entidades de classificação usam `SET_NULL` com `null=True` (apagar uma Categoria não apaga os livros).
-  - O `Curso` (a ser criado) usará `PROTECT`, para não permitir apagar um curso que tem alunos.
+  - O vínculo de aluno com `Curso` usa `PROTECT` para preservar cursos com alunos vinculados.
 - **Consultas reversas semânticas:** uso de `related_name` (ex.: `livros_emprestados`) para montar históricos e painéis com poucas consultas.
 - **Arquivos estáticos:** consolidados com `collectstatic`, separando o backend da entrega de assets.
 - **Segurança web:** `ALLOWED_HOSTS` restrito e proteções nativas do Django contra SQL Injection, XSS e CSRF.
@@ -99,11 +96,10 @@ O projeto usa a arquitetura **MVT** (Model-View-Template) do Django.
 | Conceito | Como aparece no código |
 |---|---|
 | **Herança** | Todas as entidades estendem `models.Model` e herdam persistência e serialização |
-| **Encapsulamento** | O status original do empréstimo é guardado em `_original_status` (name mangling), que as views não conseguem adulterar para burlar o estoque |
-| **Ciclo de vida** | O `__init__` é interceptado e verifica se `self.pk is None` para saber se o objeto é novo ou já existe no banco |
-| **Polimorfismo por sobrescrita** | `clean()` aplica as regras de negócio antes do banco (RA/SIAPE, estoque zerado); `save()` calcula a data de devolução e ajusta o estoque comparando o status atual com o original |
+| **Validação de dados** | `Membro.clean()` aplica as regras por perfil e `Membro.save()` chama `full_clean()` antes de gravar. |
+| **Transições de estoque** | `Emprestimo.save()` consulta o estado persistido e atualiza empréstimo e saldo na mesma transação quando a transição exige baixa ou reposição. |
 
-> ⚠️ **Atenção:** o `save()` **não chama** o `clean()` sozinho. O admin chama; `Modelo.objects.create(...)` no código não. Nos testes, use `full_clean()`.
+Ao criar um empréstimo diretamente pelo ORM, execute `full_clean()` antes de `save()` para aplicar as validações de negócio.
 
 ---
 
@@ -116,9 +112,9 @@ O projeto usa a arquitetura **MVT** (Model-View-Template) do Django.
 | `Categoria` | Classificação dos livros (`SET_NULL`) |
 | `Membro` | Aluno (exige RA) ou Professor (exige SIAPE) |
 | `Emprestimo` | Máquina de estados que controla o estoque |
-| `Curso` *(planejado)* | Curso do aluno (`PROTECT`) |
-| `Reserva` *(planejado)* | Fila de espera e retirada, com token para responder por e-mail |
-| `Conferencia` / `ItemConferencia` *(planejado)* | Conferência de inventário |
+| `Curso` | Curso do aluno (`PROTECT`) |
+| `Reserva` | Fila de espera, prazo de retirada e encerramento |
+| `Conferencia` / `ItemConferencia` | Conferência de inventário |
 
 **Estoque e reservas:** o `qtd_disponivel` continua significando "exemplares na estante". Uma reserva aguardando retirada **segura** um exemplar sem alterar o estoque:
 
@@ -134,7 +130,7 @@ livres para novas reservas = qtd_disponivel − reservas aguardando retirada
 stateDiagram-v2
   [*] --> NA_FILA: sem exemplar livre
   [*] --> AGUARDANDO_RETIRADA: com exemplar livre
-  NA_FILA --> AGUARDANDO_RETIRADA: exemplar liberado (e-mail enviado, prazo de 24h)
+  NA_FILA --> AGUARDANDO_RETIRADA: promoção por vencimento (prazo de 24h)
   NA_FILA --> CANCELADA: membro desistiu
   AGUARDANDO_RETIRADA --> CONCLUIDA: retirou (vira empréstimo)
   AGUARDANDO_RETIRADA --> CANCELADA: recusou ou cancelou
@@ -144,7 +140,7 @@ stateDiagram-v2
   EXPIRADA --> [*]
 ```
 
-Sempre que um exemplar é liberado (devolução, cancelamento, recusa ou expiração), o sistema chama o próximo da fila.
+A rotina de expiração encerra reservas vencidas e promove os próximos da fila do mesmo livro, respeitando o saldo e a ordem de chegada. Use `python manage.py rotinas_diarias` para executar também a atualização de atrasos. O diagrama inclui transições do modelo. A integração do portal e as demais formas de promoção são acompanhadas nas issues.
 
 ---
 
@@ -316,11 +312,11 @@ O resultado da revisão de segurança final ficará em `docs/SEGURANCA.md`.
 
 | Documento | Conteúdo |
 |---|---|
-| [`BACKLOG_FLUI.md`](BACKLOG_FLUI.md) | Backlog completo: tarefas, sprints, dependências e decisões em aberto |
+| [Issues do FLUI](https://github.com/samuelhsv/sistema-biblioteca-django/issues) | Tarefas e decisões em aberto |
 | [`DEPLOY.md`](DEPLOY.md) | Como atualizar a homologação e a produção |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Padrões de branch, commit e revisão |
 | [`docs/ROTEIRO_HOMOLOGACAO.md`](docs/ROTEIRO_HOMOLOGACAO.md) | Checklist de testes em homologação |
-| [`docs/FIXTURES.md`](docs/FIXTURES.md) | Dados de exemplo para homologação e para desenvolvimento local |
+| [`docs/FIXTURE.md`](docs/FIXTURE.md) | Dados de exemplo para homologação e desenvolvimento local |
 | [`docs/TESTES_EMAIL.md`](docs/TESTES_EMAIL.md) | Como testar o envio de emails |
 | `docs/SEGURANCA.md` | Revisão de segurança *(a criar)* |
 | `docs/MANUAL_USUARIO.md` | Como usar o portal *(a criar)* |
