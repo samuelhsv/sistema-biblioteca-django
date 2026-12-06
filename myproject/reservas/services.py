@@ -134,6 +134,8 @@ def situacao_reserva(membro, livro):
 
     if membro.possui_pendencia():
         return SituacaoReserva(Situacao.PENDENCIA, fila=fila)
+    if fila:
+        return SituacaoReserva(Situacao.NA_FILA, fila=fila)
     if livro.qtd_livre_para_reserva > 0:
         return SituacaoReserva(Situacao.LIVRE, fila=fila)
     return SituacaoReserva(Situacao.SEM_EXEMPLAR, fila=fila)

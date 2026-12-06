@@ -707,6 +707,24 @@ class SituacaoReservaTests(ReservaBaseTest):
             "LIVRE",
         )
 
+    def test_exemplar_disponivel_com_fila_retorna_na_fila(self):
+        self.livro.qtd_disponivel = 0
+        self.livro.disponivel = False
+        self.livro.save(update_fields=["qtd_disponivel", "disponivel"])
+        services.solicitar(self.m1, self.livro)
+
+        # Simula estoque reposto antes da promoção da fila pela RES-03.
+        Livro.objects.filter(pk=self.livro.pk).update(
+            qtd_disponivel=1,
+            disponivel=True,
+        )
+        self.livro.refresh_from_db()
+
+        situacao = services.situacao_reserva(self.m2, self.livro)
+
+        self.assertEqual(situacao.codigo, "NA_FILA")
+        self.assertEqual(situacao.fila, 1)
+
     def test_sem_exemplar(self):
         self.livro.qtd_disponivel = 0
         self.livro.save()
