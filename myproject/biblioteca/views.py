@@ -1,12 +1,12 @@
-from django.core.exceptions import ObjectDoesNotExist
+from django.core.exceptions import ObjectDoesNotExist, ValidationError
 from django.core.paginator import Paginator
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.shortcuts import render, redirect
+from django.shortcuts import render, redirect, get_object_or_404
 from django.utils import timezone
 from django.views import View
 
-from .models import Membro
+from .models import Membro, Emprestimo
 
 
 def inicio(request):
@@ -52,6 +52,9 @@ class MinhaContaView(LoginRequiredMixin, View):
             emprestimo.dias_atraso = max(-diferenca, 0)
             emprestimo.vence_hoje = diferenca == 0
 
+            pode, motivo = emprestimo.pode_renovar()
+            emprestimo.pode_renovacao = pode
+            emprestimo.motivo_renovacao = motivo
 
         reservas = membro.reservas.select_related(
             "livro"
@@ -75,3 +78,32 @@ class MinhaContaView(LoginRequiredMixin, View):
                 "historico": historico_paginado,
             },
     )
+
+class RenovarEmprestimoView(LoginRequiredMixin, View):
+
+    def post(self, request, pk):
+        try:
+            membro = request.user.membro
+        except ObjectDoesNotExist:
+            messages.error(
+                request,
+                "Seu usuário não possui um cadastro de membro."
+            )
+            return redirect("minha_conta")
+
+        emprestimo = get_object_or_404(
+            Emprestimo,
+            pk=pk,
+            membro=membro
+        )
+
+        try:
+            emprestimo.renovar()
+            messages.success(
+                request,
+                "Empréstimo renovado com sucesso!"
+            )
+        except ValidationError as erro:
+            messages.error(request, str(erro))
+
+        return redirect("minha_conta")
