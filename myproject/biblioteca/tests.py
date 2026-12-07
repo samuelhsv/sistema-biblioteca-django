@@ -1133,7 +1133,6 @@ class MinhaContaTests(TestCase):
 
         self.assertEqual(len(resposta.context["historico"]), 5)
         self.assertTrue(resposta.context["historico"].has_next())
-=======
         
 class BloqueioEmprestimoPendenciaTests(TestCase):
     def setUp(self):

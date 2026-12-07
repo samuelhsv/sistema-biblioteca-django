@@ -277,7 +277,6 @@ class Membro(models.Model):
         self.full_clean()
         return super().save(*args, **kwargs)
 
-    def possui_pendencia(self):
     def emprestimos_pendentes(self):
         hoje = timezone.localdate()
 
@@ -387,55 +386,6 @@ class Emprestimo(models.Model):
         )
 
     history = HistoricalRecords()
-
-    def prazo_do_perfil(self):
-        return {
-            "ALUNO": 14,
-            "PROFESSOR": 28,
-        }.get(self.membro.tipo_membro, 7)
-
-
-    def pode_renovar(self):
-        if self.status != "EMPRESTADO":
-            return False, "Somente empréstimos ativos podem ser renovados."
-
-        if self.membro.possui_pendencia():
-            return False, "Você possui pendências e não pode renovar empréstimos."
-
-        if self.livro.reservas.filter(status="NA_FILA").exists():
-            return False, "Este livro possui pessoas na fila de espera."
-
-        limite = timezone.localtime(self.data_emprestimo).date() + timedelta(
-            days=settings.BIBLIOTECA_LIMITE_TOTAL_DIAS
-        )
-
-        if self.data_prevista_devolucao >= limite:
-            return False, "Este empréstimo já atingiu o limite máximo de 30 dias."
-
-        return True, ""
-
-
-    def renovar(self):
-        pode, motivo = self.pode_renovar()
-
-        if not pode:
-            raise ValidationError(motivo)
-
-        limite = timezone.localtime(self.data_emprestimo).date() + timedelta(
-            days=settings.BIBLIOTECA_LIMITE_TOTAL_DIAS
-        )
-
-        nova_data = min(
-            self.data_prevista_devolucao + timedelta(days=self.prazo_do_perfil()),
-            limite,
-        )
-
-        self.data_prevista_devolucao = nova_data
-        self.qtd_renovacoes += 1
-
-        self.save(
-            update_fields=["data_prevista_devolucao", "qtd_renovacoes"]
-        )
 
     def clean(self):
         """Valida estoque, reservas e pendências de novos empréstimos."""
