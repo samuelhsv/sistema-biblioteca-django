@@ -24,6 +24,7 @@ def inicio(request):
         {"membro": membro},
     )
 
+
 class MinhaContaView(LoginRequiredMixin, View):
     template_name = "biblioteca/minha_conta.html"
 
@@ -77,7 +78,8 @@ class MinhaContaView(LoginRequiredMixin, View):
                 "reservas": reservas,
                 "historico": historico_paginado,
             },
-    )
+        )
+
 
 class RenovarEmprestimoView(LoginRequiredMixin, View):
 
@@ -89,12 +91,12 @@ class RenovarEmprestimoView(LoginRequiredMixin, View):
                 request,
                 "Seu usuário não possui um cadastro de membro."
             )
-            return redirect("minha_conta")
+            return redirect("inicio")
 
         emprestimo = get_object_or_404(
             Emprestimo,
             pk=pk,
-            membro=membro
+            membro=membro,
         )
 
         try:
