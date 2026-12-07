@@ -360,9 +360,23 @@ class CancelarReservaViewTests(TestCase):
         self.assertEqual(resposta.status_code, 404)
         self.assertEqual(self.reserva.status, Reserva.Status.NA_FILA)
 
-    def test_nao_pode_cancelar_reserva_aguardando_retirada(self):
+    def test_cancelar_reserva_aguardando_promove_proxima_da_fila(self):
         self.reserva.status = Reserva.Status.AGUARDANDO_RETIRADA
         self.reserva.save()
+
+        outro_membro = Membro.objects.create(
+            nome_completo="Próximo Usuário",
+            tipo_membro="ALUNO",
+            email="proximo@example.com",
+            ra="67890",
+            curso=self.curso,
+            periodo=2,
+        )
+
+        proxima_reserva = Reserva.objects.create(
+            membro=outro_membro,
+            livro=self.livro,
+        )
 
         self.client.force_login(self.usuario)
 
@@ -371,9 +385,13 @@ class CancelarReservaViewTests(TestCase):
         )
 
         self.reserva.refresh_from_db()
+        proxima_reserva.refresh_from_db()
 
         self.assertEqual(resposta.status_code, 302)
+        self.assertEqual(self.reserva.status, Reserva.Status.CANCELADA)
         self.assertEqual(
-            self.reserva.status,
+            proxima_reserva.status,
             Reserva.Status.AGUARDANDO_RETIRADA,
         )
+        self.assertIsNotNone(proxima_reserva.notificada_em)
+        self.assertIsNotNone(proxima_reserva.expira_em)
