@@ -5,8 +5,9 @@ from io import StringIO
 from unittest.mock import patch
 from . import services
 
-from django.db import close_old_connections
+from django.db import close_old_connections, connection
 from django.test import TestCase, TransactionTestCase
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from django.urls import reverse
 from django.core.management import call_command
@@ -547,6 +548,19 @@ class PromoverFilaTests(ReservaBaseTest):
         self.assertEqual(segunda.status, Reserva.Status.AGUARDANDO_RETIRADA)
         self.assertEqual(self.livro.qtd_disponivel, 1)
         self.assertEqual(self.livro.qtd_livre_para_reserva, 0)
+
+    def test_cancelamento_bloqueia_livro_antes_de_consulta_lo(self):
+        reserva = services.solicitar(self.m1, self.livro)
+
+        with CaptureQueriesContext(connection) as consultas:
+            services.cancelar(reserva)
+
+        consultas_bd = [
+            consulta["sql"].lstrip().upper()
+            for consulta in consultas.captured_queries
+            if consulta["sql"].lstrip().upper().startswith(("SELECT", "UPDATE"))
+        ]
+        self.assertTrue(consultas_bd[0].startswith("UPDATE"))
 
     def test_devolucao_sem_fila_so_repoe_o_estoque(self):
         emprestimo = self.criar_emprestimo_ativo()
