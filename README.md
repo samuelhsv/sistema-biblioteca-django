@@ -6,9 +6,6 @@ Sistema web de gestão de acervo, empréstimos e reservas para a Biblioteca Comu
 
 > 🚧 **Projeto em desenvolvimento.** O núcleo administrativo (acervo, membros e empréstimos) já está em produção. Portal público, fila de espera e restrições estão sendo construídos em sprints até **17/12/2026**. A seção [Status do projeto](#-status-do-projeto) mostra o que já existe e o que está planejado.
 
-<!-- Sugestão: adicione aqui o selo do CI depois da tarefa GOV-03 -->
-<!-- ![CI](https://github.com/<org>/<repo>/actions/workflows/ci.yml/badge.svg) -->
-
 ## Sumário
 
 - [Sobre o projeto](#-sobre-o-projeto)
@@ -45,9 +42,9 @@ O projeto segue o princípio de **separação de responsabilidades**: regras de 
 | Cadastro acadêmico | Curso e período do aluno, SIAPE, nome completo e e-mail do professor integrados |
 | Portal | Início, login e catálogo com busca, filtros e paginação integrados |
 | Circulação | Bloqueio por pendência, atualização de atrasos e renovação no admin integrados |
-| Reservas | Modelo, retirada, expiração após o prazo e promoção da fila por vencimento integrados |
+| Reservas | Solicitação, entrada na fila e cancelamento pelo portal, retirada pelo admin e promoção da fila após expiração integrados |
 | Auditoria e inventário | Histórico de alterações, conferência física e relatório de divergências integrados |
-| Integração do portal | Solicitação e cancelamento, detalhe do livro e Minha Conta dependem das respectivas entregas |
+| Integração do portal | Detalhe do livro e Minha Conta aguardam integração |
 
 O andamento das entregas pode ser consultado nas [issues](https://github.com/samuelhsv/sistema-biblioteca-django/issues) e nas [pull requests](https://github.com/samuelhsv/sistema-biblioteca-django/pulls). O estado da implantação de cada ambiente deve ser conferido separadamente.
 
@@ -64,13 +61,13 @@ O andamento das entregas pode ser consultado nas [issues](https://github.com/sam
 - **Bloqueio de empréstimo** de livros com estoque zerado.
 - **Circulação no balcão** com bloqueio por pendência, atualização de atrasos e renovação conforme as regras do empréstimo.
 - **Portal** com login e catálogo público com busca, filtros e paginação.
-- **Reservas** com retirada no admin e promoção da fila por livro após expiração de uma vaga.
+- **Reservas** com solicitação, entrada na fila e cancelamento pelo portal, retirada no admin e promoção da fila após expiração de uma vaga.
 - **Auditoria e inventário** com histórico de alterações e conferência física.
 
 ### Em desenvolvimento
 
 - **Portal do usuário:** detalhe do livro e Minha Conta, com empréstimos ativos, histórico e reservas.
-- **Fluxo de reservas pelo portal:** solicitação e cancelamento, promoção por devolução ou cancelamento e aviso ao próximo da fila por e-mail.
+- **Fila de reservas:** promoção automática por devolução ou cancelamento e aviso ao próximo da fila por e-mail.
 
 ---
 
@@ -150,8 +147,8 @@ A rotina de expiração encerra reservas vencidas e promove os próximos da fila
 - **SQLite** (com caminho aberto para PostgreSQL)
 - **Bootstrap 5.3** (portal)
 - **django-simple-history** (auditoria)
-- **python-dotenv** (configuração por variáveis de ambiente) *(planejado)*
-- **GitHub Actions** (integração contínua) *(planejado)*
+- **python-dotenv** (configuração por variáveis de ambiente)
+- **GitHub Actions** (integração contínua)
 - **PythonAnywhere** (hospedagem)
 
 > Versões exatas: consulte o `requirements.txt`. Use no computador local a mesma versão de Python do PythonAnywhere.
@@ -159,12 +156,10 @@ A rotina de expiração encerra reservas vencidas e promove os próximos da fila
 ---
 
 ## 💻 Como rodar localmente
-## Rodando o projeto na sua máquina
-
 ### 1. Clonar e criar o ambiente virtual
 
 ```bash
-git clone <URL do repositório>
+git clone https://github.com/samuelhsv/sistema-biblioteca-django.git
 cd sistema-biblioteca-django
 
 python -m venv .venv
