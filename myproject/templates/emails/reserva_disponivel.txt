@@ -5,8 +5,5 @@ Prazo para retirada: {{ prazo_formatado }}
 Local: {{ endereco }}
 Horário: {{ horario }}
 
-Para aceitar a reserva, abra a página de resposta:
-{{ url_resposta }}
-
-Para recusar a reserva, abra a mesma página e escolha “Recusar”:
+Para responder à reserva, acesse o link abaixo e escolha Aceitar ou Recusar:
 {{ url_resposta }}

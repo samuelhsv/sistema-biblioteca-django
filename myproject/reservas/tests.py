@@ -64,7 +64,7 @@ class ReservaTests(TestCase):
         self.assertEqual(reserva.status, Reserva.Status.NA_FILA)
         self.assertIsNotNone(reserva.criada_em)
 
-    def test_promocao_envia_email_com_prazo_e_links_de_resposta(self):
+    def test_promocao_envia_email_com_prazo_e_link_de_resposta(self):
         reserva = self.criar_reserva()
 
         promovidas = promover_fila(self.livro)
@@ -76,7 +76,7 @@ class ReservaTests(TestCase):
         self.assertIn("Seu livro está disponível", mensagem.subject)
         self.assertIn("IFMG — Campus Ibirité", mensagem.body)
         self.assertIn("das 9h às 18h", mensagem.body)
-        self.assertEqual(mensagem.body.count(f"/reservas/{reserva.token}/responder/"), 2)
+        self.assertEqual(mensagem.body.count(f"/reservas/{reserva.token}/responder/"), 1)
         reserva.refresh_from_db()
         self.assertTrue(reserva.avisada_por_email)
 
