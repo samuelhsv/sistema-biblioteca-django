@@ -43,15 +43,21 @@ def validar_solicitacao(membro, livro):
         )
 
 
-def liberar_para_retirada(reserva):
+def liberar_para_retirada(reserva, agora=None):
     """
     Marca a reserva como aguardando retirada. NÃO salva: quem chama salva.
     """
-    agora = timezone.now()
+    agora = agora or timezone.now()
     reserva.status = Reserva.Status.AGUARDANDO_RETIRADA
     reserva.notificada_em = agora
     reserva.expira_em = agora + PRAZO_RETIRADA
     # TODO(RES-04): enviar o e-mail de aviso aqui
+
+
+def _bloquear_livro(livro_id):
+    """Bloqueia a escrita do livro antes de lê-lo, inclusive no SQLite."""
+    Livro.objects.filter(pk=livro_id).update(qtd_total=F("qtd_total"))
+    return Livro.objects.get(pk=livro_id)
 
 
 @transaction.atomic
@@ -92,6 +98,8 @@ def solicitar(membro, livro):
 
 @transaction.atomic
 def cancelar(reserva):
+    livro = _bloquear_livro(reserva.livro_id)
+    reserva = Reserva.objects.select_for_update().get(pk=reserva.pk)
     if reserva.status not in STATUS_ATIVOS:
         raise ValidationError("Esta reserva não pode mais ser cancelada.")
     estava_aguardando = reserva.status == Reserva.Status.AGUARDANDO_RETIRADA
@@ -99,7 +107,7 @@ def cancelar(reserva):
     reserva.encerrada_em = timezone.now()
     reserva.save()
     if estava_aguardando:
-        pass  # TODO(RES-03): promover_fila(reserva.livro)
+        promover_fila(livro)
 
 class Situacao:
     SEM_LOGIN = "SEM_LOGIN"
@@ -140,21 +148,37 @@ def situacao_reserva(membro, livro):
         return SituacaoReserva(Situacao.LIVRE, fila=fila)
     return SituacaoReserva(Situacao.SEM_EXEMPLAR, fila=fila)
 
-def promover_fila(livro, agora, vagas_liberadas):
-    """Preenche as vagas liberadas pela expiração, na ordem de chegada."""
-    vagas = min(livro.qtd_livre_para_reserva, vagas_liberadas)
-    if not vagas:
-        return
+@transaction.atomic
+def promover_fila(livro, agora=None, vagas_liberadas=None):
+    """Promove a fila para ocupar vagas livres, na ordem de chegada.
 
-    fila = (
-        livro.reservas.select_for_update()
-        .filter(status=Reserva.Status.NA_FILA)
-        .order_by("criada_em", "pk")[:vagas]
-    )
-    for reserva in fila:
-        reserva.status = Reserva.Status.AGUARDANDO_RETIRADA
-        reserva.expira_em = agora + PRAZO_RETIRADA
-        reserva.save(update_fields=["status", "expira_em"])
+    ``vagas_liberadas`` limita a promoção quando chamado pela rotina de
+    expiração. Sem esse limite, preenche todas as vagas disponíveis.
+    """
+    livro = _bloquear_livro(livro.pk)
+    agora = agora or now()
+    vagas = livro.qtd_livre_para_reserva
+    if vagas_liberadas is not None:
+        vagas = min(vagas, vagas_liberadas)
+    if not vagas:
+        return []
+
+    promovidas = []
+    while len(promovidas) < vagas and livro.qtd_livre_para_reserva > 0:
+        proxima = (
+            Reserva.objects.select_for_update()
+            .filter(livro=livro, status=Reserva.Status.NA_FILA)
+            .order_by("criada_em", "pk")
+            .first()
+        )
+        if proxima is None:
+            break
+        liberar_para_retirada(proxima, agora=agora)
+        proxima.save(
+            update_fields=["status", "notificada_em", "expira_em"]
+        )
+        promovidas.append(proxima)
+    return promovidas
 
 
 @transaction.atomic
