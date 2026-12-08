@@ -17,6 +17,7 @@ class ReservaAdmin(SimpleHistoryAdmin):
         "membro",
         "livro",
         "status",
+        "avisada_por_email",
         "criada_em",
         "expira_em",
     )
