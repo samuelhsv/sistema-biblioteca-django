@@ -5,11 +5,13 @@ from django.utils.timezone import now
 from django.core.exceptions import ValidationError
 from django.db import OperationalError, connection, transaction
 from django.db.models import F
+from django.conf import settings
 from django.utils import timezone
 from dataclasses import dataclass
 from typing import Optional
 
 from biblioteca.models import Livro
+from biblioteca.utils import enviar_email
 from .models import Reserva
 
 from collections import Counter
@@ -51,7 +53,35 @@ def liberar_para_retirada(reserva, agora=None):
     reserva.status = Reserva.Status.AGUARDANDO_RETIRADA
     reserva.notificada_em = agora
     reserva.expira_em = agora + PRAZO_RETIRADA
-    # TODO(RES-04): enviar o e-mail de aviso aqui
+
+
+def enviar_aviso_reserva(reserva):
+    """Envia o link de resposta e registra se o aviso foi enviado."""
+    email = (reserva.membro.email or "").strip()
+    if not email:
+        reserva.avisada_por_email = False
+        reserva.save(update_fields=["avisada_por_email"])
+        return False
+
+    prazo = timezone.localtime(reserva.expira_em)
+    prazo_formatado = f"{prazo:%d/%m às %H:%M}"
+    url = f"{settings.SITE_URL.rstrip('/')}/reservas/{reserva.token}/responder/"
+    enviar_email(
+        assunto=f"Seu livro está disponível: retire até {prazo_formatado}",
+        template="emails/reserva_disponivel.txt",
+        contexto={
+            "livro": reserva.livro,
+            "prazo": prazo,
+            "prazo_formatado": prazo_formatado,
+            "endereco": "IFMG — Campus Ibirité, Sala 407 ou T07",
+            "horario": "Segunda a sexta-feira, das 9h às 18h",
+            "url_resposta": url,
+        },
+        destinatario=email,
+    )
+    reserva.avisada_por_email = True
+    reserva.save(update_fields=["avisada_por_email"])
+    return True
 
 
 def _bloquear_livro(livro_id):
@@ -77,6 +107,8 @@ def _solicitar_atomic(membro, livro):
     if fila_vazia and livro.qtd_livre_para_reserva > 0:
         liberar_para_retirada(reserva)
     reserva.save()
+    if reserva.status == Reserva.Status.AGUARDANDO_RETIRADA:
+        enviar_aviso_reserva(reserva)
     return reserva
 
 
@@ -177,6 +209,7 @@ def promover_fila(livro, agora=None, vagas_liberadas=None):
         proxima.save(
             update_fields=["status", "notificada_em", "expira_em"]
         )
+        enviar_aviso_reserva(proxima)
         promovidas.append(proxima)
     return promovidas
 
