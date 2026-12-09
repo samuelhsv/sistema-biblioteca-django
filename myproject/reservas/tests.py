@@ -11,8 +11,9 @@ from django.contrib.auth import get_user_model
 from django.urls import reverse
 from . import services
 
-from django.db import close_old_connections
+from django.db import close_old_connections, connection
 from django.test import TestCase, TransactionTestCase
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from django.urls import reverse
 from django.core.management import call_command
@@ -614,6 +615,72 @@ class SolicitarTests(ReservaBaseTest):
 
         with self.assertRaises(ValidationError):
             services.solicitar(self.m1, self.livro)
+
+
+class PromoverFilaTests(ReservaBaseTest):
+    def criar_emprestimo_ativo(self):
+        membro = Membro.objects.create(
+            nome_completo="Pessoa com empréstimo",
+            tipo_membro="ADMIN",
+        )
+        return Emprestimo.objects.create(membro=membro, livro=self.livro)
+
+    def test_devolucao_promove_apenas_primeira_pessoa_da_fila(self):
+        emprestimo = self.criar_emprestimo_ativo()
+        primeira = services.solicitar(self.m1, self.livro)
+        segunda = services.solicitar(self.m2, self.livro)
+
+        emprestimo.status = "DEVOLVIDO"
+        emprestimo.data_devolucao = timezone.localdate()
+        emprestimo.save(update_fields=["status", "data_devolucao"])
+        emprestimo.save(update_fields=["status", "data_devolucao"])
+
+        primeira.refresh_from_db()
+        segunda.refresh_from_db()
+        self.livro.refresh_from_db()
+        self.assertEqual(primeira.status, Reserva.Status.AGUARDANDO_RETIRADA)
+        self.assertEqual(segunda.status, Reserva.Status.NA_FILA)
+        self.assertEqual(self.livro.qtd_disponivel, 1)
+        self.assertEqual(self.livro.qtd_livre_para_reserva, 0)
+
+    def test_cancelamento_de_reserva_aguardando_promove_proxima(self):
+        primeira = services.solicitar(self.m1, self.livro)
+        segunda = services.solicitar(self.m2, self.livro)
+
+        services.cancelar(primeira)
+
+        primeira.refresh_from_db()
+        segunda.refresh_from_db()
+        self.livro.refresh_from_db()
+        self.assertEqual(primeira.status, Reserva.Status.CANCELADA)
+        self.assertEqual(segunda.status, Reserva.Status.AGUARDANDO_RETIRADA)
+        self.assertEqual(self.livro.qtd_disponivel, 1)
+        self.assertEqual(self.livro.qtd_livre_para_reserva, 0)
+
+    def test_cancelamento_bloqueia_livro_antes_de_consulta_lo(self):
+        reserva = services.solicitar(self.m1, self.livro)
+
+        with CaptureQueriesContext(connection) as consultas:
+            services.cancelar(reserva)
+
+        consultas_bd = [
+            consulta["sql"].lstrip().upper()
+            for consulta in consultas.captured_queries
+            if consulta["sql"].lstrip().upper().startswith(("SELECT", "UPDATE"))
+        ]
+        self.assertTrue(consultas_bd[0].startswith("UPDATE"))
+
+    def test_devolucao_sem_fila_so_repoe_o_estoque(self):
+        emprestimo = self.criar_emprestimo_ativo()
+
+        emprestimo.status = "DEVOLVIDO"
+        emprestimo.data_devolucao = timezone.localdate()
+        emprestimo.save(update_fields=["status", "data_devolucao"])
+
+        self.livro.refresh_from_db()
+        self.assertEqual(Reserva.objects.count(), 0)
+        self.assertEqual(self.livro.qtd_disponivel, 1)
+        self.assertEqual(self.livro.qtd_livre_para_reserva, 1)
 
 
 class FilaNaoPodeSerFuradaTests(ReservaBaseTest):

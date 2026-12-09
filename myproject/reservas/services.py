@@ -53,12 +53,10 @@ def liberar_para_retirada(reserva, agora=None):
     reserva.expira_em = agora + PRAZO_RETIRADA
     # TODO(RES-04): enviar o e-mail de aviso aqui
 
-
-def _bloquear_livro(livro):
-    """Obtém o livro sob bloqueio de escrita, inclusive no SQLite."""
-    Livro.objects.filter(pk=livro.pk).update(qtd_total=F("qtd_total"))
-    return Livro.objects.get(pk=livro.pk)
-
+def _bloquear_livro(livro_id):
+    """Bloqueia a escrita do livro antes de lê-lo, inclusive no SQLite."""
+    Livro.objects.filter(pk=livro_id).update(qtd_total=F("qtd_total"))
+    return Livro.objects.get(pk=livro_id)
 
 @transaction.atomic
 def _solicitar_atomic(membro, livro):
@@ -98,7 +96,7 @@ def solicitar(membro, livro):
 
 @transaction.atomic
 def cancelar(reserva):
-    livro = _bloquear_livro(Livro.objects.get(pk=reserva.livro_id))
+    livro = _bloquear_livro(reserva.livro_id)
     reserva = Reserva.objects.select_for_update().get(pk=reserva.pk)
     if reserva.status not in STATUS_ATIVOS:
         raise ValidationError("Esta reserva não pode mais ser cancelada.")
@@ -155,7 +153,7 @@ def promover_fila(livro, agora=None, vagas_liberadas=None):
     ``vagas_liberadas`` limita a promoção quando chamado pela rotina de
     expiração. Sem esse limite, preenche todas as vagas disponíveis.
     """
-    livro = _bloquear_livro(livro)
+    livro = _bloquear_livro(livro.pk)
     agora = agora or now()
     vagas = livro.qtd_livre_para_reserva
     if vagas_liberadas is not None:

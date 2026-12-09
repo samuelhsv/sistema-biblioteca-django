@@ -4,6 +4,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from .models import Autor, Categoria, Emprestimo, Livro, Membro
+from reservas.models import Reserva
 
 
 class PainelAdministrativoTests(TestCase):
@@ -110,6 +111,35 @@ class PainelAdministrativoTests(TestCase):
 
         self.assertContains(resposta, "Inconsistências encontradas")
         self.assertContains(resposta, "Livro com estoque inconsistente")
+
+    def test_acao_reprocessa_fila_do_livro(self):
+        livro = Livro.objects.create(
+            titulo="Livro com fila pendente",
+            categoria=self.categoria,
+            qtd_total=1,
+            qtd_disponivel=0,
+            disponivel=False,
+        )
+        reserva = Reserva.objects.create(membro=self.membro, livro=livro)
+        Livro.objects.filter(pk=livro.pk).update(
+            qtd_disponivel=1,
+            disponivel=True,
+        )
+
+        resposta = self.client.post(
+            reverse("admin:biblioteca_livro_changelist"),
+            {
+                "action": "reprocessar_fila",
+                "_selected_action": [livro.pk],
+                "index": 0,
+            },
+            follow=True,
+        )
+
+        reserva.refresh_from_db()
+        self.assertEqual(reserva.status, Reserva.Status.AGUARDANDO_RETIRADA)
+        self.assertIsNotNone(reserva.notificada_em)
+        self.assertContains(resposta, "Reservas promovidas: 1")
 
     def test_acao_considera_emprestimos_atrasados(self):
         livro = Livro.objects.create(
