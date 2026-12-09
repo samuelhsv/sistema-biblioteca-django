@@ -1,6 +1,6 @@
 
 from django.shortcuts import render
-from django.db.models import Q, Count, F, Value, Exists, OuterRef
+from django.db.models import Q, Count, F, Value, Exists, OuterRef, Case, When
 from django.views.generic import ListView, DetailView
 from django.db.models.functions import Greatest, Concat
 
@@ -39,9 +39,12 @@ class CatalogoView(ListView):
                 distinct=True
             )
         ).annotate(
-            qtd_livre=Greatest(
-                F('qtd_disponivel') - F('reservas_aguardando'),
-                Value(0)
+            qtd_livre=Case(
+                When(disponivel=False, then=Value(0)),
+                default=Greatest(
+                    F('qtd_disponivel') - F('reservas_aguardando'),
+                    Value(0)
+                )
             )
         ).order_by('titulo')
 
@@ -49,16 +52,16 @@ class CatalogoView(ListView):
 
         if termo:
             autores_encontrados = Livro.objects.filter(
-    pk=OuterRef('pk')
-).annotate(
-    nome_completo=Concat(
-        'autores__primeiro_nome',
-        Value(' '),
-        'autores__sobrenome'
-    )
-).filter(
-    nome_completo__icontains=termo
-)
+                pk=OuterRef('pk')
+            ).annotate(
+                nome_completo=Concat(
+                    'autores__primeiro_nome',
+                    Value(' '),
+                    'autores__sobrenome'
+                )
+            ).filter(
+                nome_completo__icontains=termo
+            )
             qs = qs.annotate(
                 autor_encontrado=Exists(autores_encontrados)
             ).filter(
@@ -104,6 +107,21 @@ class DetalheLivroView(DetailView):
                     reservas__status=Reserva.Status.NA_FILA
                 ),
                 distinct=True
+            ),
+            reservas_aguardando=Count(
+                'reservas',
+                filter=Q(
+                    reservas__status=Reserva.Status.AGUARDANDO_RETIRADA
+                ),
+                distinct=True
+            )
+        ).annotate(
+            qtd_livre=Case(
+                When(disponivel=False, then=Value(0)),
+                default=Greatest(
+                    F('qtd_disponivel') - F('reservas_aguardando'),
+                    Value(0)
+                )
             )
         )
 
