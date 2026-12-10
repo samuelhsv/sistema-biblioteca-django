@@ -106,18 +106,6 @@
                         {% endif %}
                     {% endwith %}
 
-                    <div class="meta">
-                        {% if livro.qtd_livre > 0 %}
-                            <span class="selo selo--ok">
-                                Disponível · {{ livro.qtd_livre }} exemplar{{ livro.qtd_livre|pluralize:"es" }}
-                            </span>
-                        {% else %}
-                            <span class="selo selo--off">
-                                Indisponível{% if livro.reservas_na_fila > 0 %} · {{ livro.reservas_na_fila }} na fila{% endif %}
-                            </span>
-                        {% endif %}
-                    </div>
-
                 </article>
             {% empty %}
                 <p>Nenhum livro cadastrado ainda.</p>
