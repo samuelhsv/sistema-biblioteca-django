@@ -52,6 +52,24 @@ class PainelAdministrativoTests(TestCase):
         self.assertEqual(livro.titulo, "Título alterado")
         self.assertEqual(livro.qtd_disponivel, 2)
 
+    def test_livro_novo_com_dois_exemplares_inicia_com_dois_disponiveis(self):
+        dados = {
+            "titulo": "Livro com dois exemplares",
+            "autores": [self.autor.pk],
+            "categoria": self.categoria.pk,
+            "qtd_total": 2,
+            "disponivel": "on",
+            "_save": "Salvar",
+        }
+        url = reverse("admin:biblioteca_livro_add")
+        resposta = self.client.post(url, dados)
+        self.assertEqual(resposta.status_code, 302)
+
+        livro = Livro.objects.get(titulo="Livro com dois exemplares")
+        self.assertEqual(livro.qtd_total, 2)
+        self.assertEqual(livro.qtd_disponivel, 2)
+        self.assertTrue(livro.disponivel)
+
     def test_acao_devolve_emprestado_e_atrasado_sem_repor_duas_vezes(self):
         livro = Livro.objects.create(
             titulo="Livro emprestado",
@@ -90,6 +108,54 @@ class PainelAdministrativoTests(TestCase):
         self.assertEqual(self.client.post(url, dados).status_code, 302)
         livro.refresh_from_db()
         self.assertEqual(livro.qtd_disponivel, 3)
+
+    def test_aumentar_quantidade_total_atualiza_disponiveis(self):
+        livro = Livro.objects.create(
+            titulo="Livro para testar aumento",
+            categoria=self.categoria,
+            qtd_total=1,
+            qtd_disponivel=1,
+            disponivel=True,
+        )
+        dados = {
+            "titulo": livro.titulo,
+            "autores": [self.autor.pk],
+            "categoria": self.categoria.pk,
+            "qtd_total": 2,
+            "disponivel": "on",
+            "_save": "Salvar",
+        }
+        url = reverse("admin:biblioteca_livro_change", args=[livro.pk])
+        resposta = self.client.post(url, dados)
+
+        self.assertEqual(resposta.status_code, 302)
+        livro.refresh_from_db()
+        self.assertEqual(livro.qtd_disponivel, 2)
+
+    def test_reduzir_quantidade_total_sem_emprestimos_mantem_disponivel(self):
+        livro = Livro.objects.create(
+            titulo="Livro para testar redução",
+            categoria=self.categoria,
+            qtd_total=2,
+            qtd_disponivel=1,
+            disponivel=True,
+        )
+        dados = {
+            "titulo": livro.titulo,
+            "autores": [self.autor.pk],
+            "categoria": self.categoria.pk,
+            "qtd_total": 1,
+            "disponivel": "on",
+            "_save": "Salvar",
+        }
+        url = reverse("admin:biblioteca_livro_change", args=[livro.pk])
+
+        resposta = self.client.post(url, dados)
+
+        self.assertEqual(resposta.status_code, 302)
+        livro.refresh_from_db()
+        self.assertEqual(livro.qtd_total, 1)
+        self.assertEqual(livro.qtd_disponivel, 1)
 
     def test_acao_verifica_inconsistencia_do_estoque(self):
         livro = Livro.objects.create(

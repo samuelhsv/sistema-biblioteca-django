@@ -426,7 +426,7 @@ class Emprestimo(models.Model):
         ativos = {"EMPRESTADO", "ATRASADO"}
 
         if not self.data_prevista_devolucao and self.membro_id:
-            base_date = (self.data_emprestimo or timezone.now()).date()
+            base_date = timezone.localtime(self.data_emprestimo or timezone.now()).date()
             self.data_prevista_devolucao = (
                 base_date + timedelta(days=self.prazo_do_perfil())
             )

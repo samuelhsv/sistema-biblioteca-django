@@ -7,7 +7,6 @@ from django.core.exceptions import ValidationError
 
 from .models import Autor, Categoria, Curso, Emprestimo, Livro, Membro
 
-
 admin.site.site_title = "Biblioteca FLUI"
 admin.site.site_header = "Biblioteca FLUI · Administração"
 admin.site.index_title = "Painel de Controle e Gestão"
@@ -284,13 +283,20 @@ class LivroAdmin(SimpleHistoryAdmin):
     actions = ["verificar_consistencia_estoque"]
 
     def save_model(self, request, obj, form, change):
-        if not change:
-            obj.qtd_disponivel = obj.qtd_total
-            if obj.qtd_disponivel == 0:
-                obj.disponivel = False
+        emprestimos_ativos = Emprestimo.objects.filter(
+            livro_id=obj.pk,
+            status__in=["EMPRESTADO", "ATRASADO"],
+        ).count()
+
+        obj.qtd_disponivel = max(
+            0, obj.qtd_total - emprestimos_ativos
+        )
+
+        if not change and obj.qtd_disponivel == 0:
+            obj.disponivel = False
 
         super().save_model(request, obj, form, change)
-
+        
     @admin.display(description="Capa")
     def image_preview(self, obj):
         if obj and obj.capa:
