@@ -138,7 +138,8 @@ class PainelAdministrativoTests(TestCase):
 
         reserva.refresh_from_db()
         self.assertEqual(reserva.status, Reserva.Status.AGUARDANDO_RETIRADA)
-        self.assertIsNotNone(reserva.notificada_em)
+        self.assertIsNone(reserva.notificada_em)
+        self.assertIsNotNone(reserva.expira_em)
         self.assertContains(resposta, "Reservas promovidas: 1")
 
     def test_acao_considera_emprestimos_atrasados(self):

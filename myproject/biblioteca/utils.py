@@ -20,7 +20,7 @@ def obter_membro(request):
 def enviar_email(assunto, template, contexto, destinatario):
     mensagem = render_to_string(template, contexto)
 
-    send_mail(
+    return send_mail(
         subject=assunto,
         message=mensagem,
         from_email=settings.DEFAULT_FROM_EMAIL,
