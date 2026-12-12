@@ -125,7 +125,7 @@ class ReservaTests(TestCase):
         self.assertEqual(self.livro.qtd_disponivel, 3)
         self.assertEqual(self.livro.qtd_livre_para_reserva, 0)
 
-    def test_inicio_e_catalogo_processam_vencidas(self):
+    def test_inicio_e_catalogo_nao_alteram_reservas(self):
         for rota in ("portal:inicio", "portal:catalogo"):
             with self.subTest(rota=rota):
                 reserva = self.criar_reserva(
@@ -136,7 +136,7 @@ class ReservaTests(TestCase):
                 self.assertEqual(self.client.get(reverse(rota)).status_code, 200)
 
                 reserva.refresh_from_db()
-                self.assertEqual(reserva.status, Reserva.Status.EXPIRADA)
+                self.assertEqual(reserva.status, Reserva.Status.AGUARDANDO_RETIRADA)
 
     def test_lista_e_acao_do_admin_processam_vencidas(self):
         admin = get_user_model().objects.create_superuser(

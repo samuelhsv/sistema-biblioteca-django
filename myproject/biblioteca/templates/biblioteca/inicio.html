@@ -1,6 +1,7 @@
 {% extends 'biblioteca/base.html' %}
 
 {% block content %}
+{% if membro %}<p><a href="{% url 'minha_conta' %}">Minha conta</a></p>{% endif %}
 <div class="container mt-5">
     <h1>Bem-vindo à Biblioteca FLUI!</h1>
 

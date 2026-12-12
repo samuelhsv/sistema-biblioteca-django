@@ -117,6 +117,8 @@ class ReservaAdmin(SimpleHistoryAdmin):
         for identificador in queryset.values_list("pk", flat=True):
             try:
                 with transaction.atomic():
+                    livro_id = Reserva.objects.values_list("livro_id", flat=True).get(pk=identificador)
+                    livro = Livro.objects.select_for_update().get(pk=livro_id)
                     # Reconsulta o registro para verificar o estado atual.
                     reserva = (
                         Reserva.objects.select_for_update()
@@ -131,13 +133,6 @@ class ReservaAdmin(SimpleHistoryAdmin):
                         raise ValidationError(
                             "O prazo de retirada desta reserva venceu."
                         )
-
-                    # Usa o estoque atual do banco, sem reutilizar
-                    # objetos relacionados carregados anteriormente.
-                    livro = (
-                        Livro.objects.select_for_update()
-                        .get(pk=reserva.livro_id)
-                    )
 
                     # Libera o exemplar reservado para esta retirada.
                     # Se ocorrer erro, a transação desfaz a conclusão.
