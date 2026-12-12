@@ -480,6 +480,12 @@ class Emprestimo(models.Model):
                 update_fields=update_fields,
             )
 
+            if repor:
+                # Import local para evitar ciclo entre biblioteca e reservas.
+                from reservas.services import promover_fila
+
+                promover_fila(livro)
+
     class Meta:
         verbose_name = "Empréstimo"
         verbose_name_plural = "Empréstimos"

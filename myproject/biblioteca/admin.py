@@ -75,7 +75,7 @@ class SituacaoMembroFilter(admin.SimpleListFilter):
         if self.value() == "regular":
             return queryset.exclude(models.Exists(pendentes))
         return queryset
-    
+
 @admin.register(Membro)
 class MembroAdmin(SimpleHistoryAdmin):
     autocomplete_fields = ("usuario",)
@@ -280,7 +280,7 @@ class LivroAdmin(SimpleHistoryAdmin):
     list_filter = ("categoria", "disponivel")
     search_fields = ("titulo", "autores__primeiro_nome", "autores__sobrenome")
     filter_horizontal = ("autores",)
-    actions = ["verificar_consistencia_estoque"]
+    actions = ["verificar_consistencia_estoque", "reprocessar_fila"]
 
     def save_model(self, request, obj, form, change):
         emprestimos_ativos = Emprestimo.objects.filter(
@@ -334,4 +334,19 @@ class LivroAdmin(SimpleHistoryAdmin):
                 "Estoque consistente para todos os livros selecionados."
             )
 
-    
+    @admin.action(description="Reprocessar fila", permissions=["change"])
+    def reprocessar_fila(self, request, queryset):
+        from reservas.services import promover_fila
+
+        total_promovidas = 0
+        for livro_id in queryset.values_list("pk", flat=True):
+            livro = Livro.objects.get(pk=livro_id)
+            total_promovidas += len(promover_fila(livro))
+
+        self.message_user(
+            request,
+            f"Reservas promovidas: {total_promovidas}.",
+            messages.SUCCESS,
+        )
+
+
