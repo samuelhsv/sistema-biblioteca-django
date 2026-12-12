@@ -122,7 +122,7 @@ DEFAULT_FROM_EMAIL = os.environ.get(
     "Biblioteca FLUI <bibliotecaflui.noreply@exemplo.com>"
 )
 SITE_URL = os.environ.get("SITE_URL", "http://127.0.0.1:8000")
-
 BIBLIOTECA_LIMITE_TOTAL_DIAS = 30
+
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"

@@ -109,12 +109,10 @@ def reenviar_avisos_pendentes():
     ).values_list("pk", flat=True)
     return sum(enviar_aviso_reserva(pk) for pk in list(ids))
 
-
 def _bloquear_livro(livro_id):
     """Bloqueia a escrita do livro antes de lê-lo, inclusive no SQLite."""
     Livro.objects.filter(pk=livro_id).update(qtd_total=F("qtd_total"))
     return Livro.objects.get(pk=livro_id)
-
 
 @transaction.atomic
 def _solicitar_atomic(membro, livro):
