@@ -1,3 +1,4 @@
+import logging
 from datetime import timedelta
 import time
 from django.utils.timezone import now
@@ -5,15 +6,20 @@ from django.utils.timezone import now
 from django.core.exceptions import ValidationError
 from django.db import OperationalError, connection, transaction
 from django.db.models import F
+from django.conf import settings
+from django.urls import reverse
 from django.utils import timezone
 from dataclasses import dataclass
 from typing import Optional
 
 from biblioteca.models import Livro
+from biblioteca.utils import enviar_email
 from .models import Reserva
 
 from collections import Counter
 
+
+logger = logging.getLogger(__name__)
 
 PRAZO_RETIRADA = timedelta(hours=24)
 LIMITE_RESERVAS_ATIVAS = 3
@@ -49,9 +55,59 @@ def liberar_para_retirada(reserva, agora=None):
     """
     agora = agora or timezone.now()
     reserva.status = Reserva.Status.AGUARDANDO_RETIRADA
-    reserva.notificada_em = agora
+    reserva.notificada_em = None
+    reserva.avisada_por_email = False
     reserva.expira_em = agora + PRAZO_RETIRADA
-    # TODO(RES-04): enviar o e-mail de aviso aqui
+
+
+@transaction.atomic
+def enviar_aviso_reserva(reserva_id):
+    """Envia após a transação da reserva e mantém falhas disponíveis para reenvio."""
+    reserva = (
+        Reserva.objects.select_for_update()
+        .select_related("membro", "livro")
+        .filter(pk=reserva_id, status=Reserva.Status.AGUARDANDO_RETIRADA,
+                expira_em__gt=now(), avisada_por_email=False)
+        .first()
+    )
+    if reserva is None or not reserva.membro.email:
+        return False
+
+    email = reserva.membro.email
+    prazo = timezone.localtime(reserva.expira_em)
+    prazo_formatado = f"{prazo:%d/%m às %H:%M}"
+    url = settings.SITE_URL.rstrip("/") + reverse("reservas:responder", args=[reserva.token])
+    try:
+        enviados = enviar_email(
+            assunto=f"Seu livro está disponível: retire até {prazo_formatado}",
+            template="emails/reserva_disponivel.txt",
+            contexto={
+                "livro": reserva.livro,
+                "prazo": prazo,
+                "prazo_formatado": prazo_formatado,
+                "endereco": "IFMG — Campus Ibirité, Sala 407 ou T07",
+                "horario": "Segunda a sexta-feira, das 9h às 18h",
+                "url_resposta": url,
+            },
+            destinatario=email,
+        )
+    except (OSError, TimeoutError):
+        logger.exception("Falha no envio do aviso da reserva %s", reserva.pk)
+        return False
+    if not enviados:
+        return False
+    reserva.avisada_por_email = True
+    reserva.notificada_em = now()
+    reserva.save(update_fields=["avisada_por_email", "notificada_em"])
+    return True
+
+
+def reenviar_avisos_pendentes():
+    ids = Reserva.objects.filter(
+        status=Reserva.Status.AGUARDANDO_RETIRADA, expira_em__gt=now(),
+        avisada_por_email=False, membro__email__isnull=False,
+    ).values_list("pk", flat=True)
+    return sum(enviar_aviso_reserva(pk) for pk in list(ids))
 
 
 def _bloquear_livro(livro_id):
@@ -77,6 +133,8 @@ def _solicitar_atomic(membro, livro):
     if fila_vazia and livro.qtd_livre_para_reserva > 0:
         liberar_para_retirada(reserva)
     reserva.save()
+    if reserva.status == Reserva.Status.AGUARDANDO_RETIRADA:
+        transaction.on_commit(lambda pk=reserva.pk: enviar_aviso_reserva(pk), robust=True)
     return reserva
 
 
@@ -96,10 +154,20 @@ def solicitar(membro, livro):
             time.sleep(0.05 * (tentativa + 1))
 
 
+def pode_responder(reserva):
+    return (
+        reserva.status == Reserva.Status.AGUARDANDO_RETIRADA
+        and reserva.expira_em is not None
+        and not reserva.esta_vencida()
+    )
+
+
 @transaction.atomic
-def cancelar(reserva):
+def cancelar(reserva, *, por_link=False):
     livro = _bloquear_livro(reserva.livro_id)
     reserva = Reserva.objects.select_for_update().get(pk=reserva.pk)
+    if por_link and not pode_responder(reserva):
+        raise ValidationError("Este link não é mais válido.")
     if reserva.status not in STATUS_ATIVOS:
         raise ValidationError("Esta reserva não pode mais ser cancelada.")
     estava_aguardando = reserva.status == Reserva.Status.AGUARDANDO_RETIRADA
@@ -175,8 +243,9 @@ def promover_fila(livro, agora=None, vagas_liberadas=None):
             break
         liberar_para_retirada(proxima, agora=agora)
         proxima.save(
-            update_fields=["status", "notificada_em", "expira_em"]
+            update_fields=["status", "notificada_em", "expira_em", "avisada_por_email"]
         )
+        transaction.on_commit(lambda pk=proxima.pk: enviar_aviso_reserva(pk), robust=True)
         promovidas.append(proxima)
     return promovidas
 

@@ -1,0 +1,19 @@
+{% extends "biblioteca/base.html" %}
+
+{% block content %}
+<main class="mx-auto" style="max-width: 640px">
+    <h1>Seu livro está disponível</h1>
+    <p><strong>{{ reserva.livro.titulo }}</strong></p>
+    <p>Retire até {{ reserva.expira_em|date:"d/m \à\s H:i" }} no IFMG — Campus Ibirité, Sala 407 ou T07, de segunda a sexta-feira, das 9h às 18h.</p>
+    <div class="d-flex gap-2">
+        <form method="post">
+            {% csrf_token %}
+            <button class="btn btn-primary" type="submit" name="escolha" value="aceitar">Aceitar</button>
+        </form>
+        <form method="post">
+            {% csrf_token %}
+            <button class="btn btn-outline-secondary" type="submit" name="escolha" value="recusar">Recusar</button>
+        </form>
+    </div>
+</main>
+{% endblock %}
