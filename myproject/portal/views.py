@@ -1,6 +1,6 @@
 
 from django.shortcuts import render
-from django.db.models import Q, Count, F, Value, Exists, OuterRef, Case, When
+from django.db.models import Q, Count, F, Value, Exists, OuterRef, Case, When, Sum
 from django.views.generic import ListView, DetailView
 from django.db.models.functions import Greatest, Concat
 
@@ -139,9 +139,9 @@ def inicio(request):
     expirar_reservas_vencidas()
     total_titulos = Livro.objects.count()
 
-    total_disponiveis = sum(
-        Livro.objects.values_list('qtd_disponivel', flat=True)
-    )
+    total_disponiveis = Livro.objects.aggregate(
+        total=Sum('qtd_disponivel')
+    )['total'] or 0
 
     total_categorias = Categoria.objects.count()
 

@@ -6,6 +6,8 @@ from django.core import mail
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.db import IntegrityError, transaction
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.db.models.deletion import ProtectedError
 from django.forms import modelform_factory
 from django.test import TestCase
@@ -1133,6 +1135,30 @@ class MinhaContaTests(TestCase):
 
         self.assertEqual(len(resposta.context["historico"]), 5)
         self.assertTrue(resposta.context["historico"].has_next())
+
+    def test_minha_conta_mantem_consultas_com_varios_emprestimos(self):
+        self.criar_emprestimo(self.membro_a, self.livro_a)
+
+        self.client.force_login(self.usuario_a)
+
+        with CaptureQueriesContext(connection) as consultas_1:
+            resposta_1 = self.client.get("/minha-conta/")
+
+        self.assertEqual(resposta_1.status_code, 200)
+
+        for numero in range(4):
+            livro = Livro.objects.create(
+                titulo=f"Livro extra {numero}",
+                qtd_total=5,
+                qtd_disponivel=5,
+            )
+            self.criar_emprestimo(self.membro_a, livro)
+
+        with CaptureQueriesContext(connection) as consultas_5:
+            resposta_5 = self.client.get("/minha-conta/")
+
+        self.assertEqual(resposta_5.status_code, 200)
+        self.assertEqual(len(consultas_1), len(consultas_5))
         
 class BloqueioEmprestimoPendenciaTests(TestCase):
     def setUp(self):

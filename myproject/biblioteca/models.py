@@ -489,6 +489,10 @@ class Emprestimo(models.Model):
     class Meta:
         verbose_name = "Empréstimo"
         verbose_name_plural = "Empréstimos"
+        indexes = [
+            models.Index(fields=["status"]),
+            models.Index(fields=["data_prevista_devolucao"]),
+        ]
 
     def __str__(self):
         return (
