@@ -1,27 +1,21 @@
-from datetime import timedelta
 from concurrent.futures import ThreadPoolExecutor
-from threading import Barrier
+from datetime import timedelta
 from io import StringIO
+from threading import Barrier
 from unittest.mock import patch
-from django.test import TestCase
-from django.utils import timezone
-from biblioteca.models import Categoria, Livro, Membro, Curso
-from reservas.models import Reserva
-from django.contrib.auth import get_user_model
-from django.urls import reverse
-from . import services
 
+from django.contrib.auth import get_user_model
+from django.core import mail
+from django.core.exceptions import ValidationError
+from django.core.management import call_command
 from django.db import close_old_connections, connection
 from django.test import TestCase, TransactionTestCase
 from django.test.utils import CaptureQueriesContext
-from django.utils import timezone
 from django.urls import reverse
-from django.core.management import call_command
-from django.core import mail
-from django.contrib.auth import get_user_model
-from django.core.exceptions import ValidationError
+from django.utils import timezone
 
-from biblioteca.models import Categoria, Livro, Membro, Curso, Emprestimo
+from biblioteca.models import Categoria, Curso, Emprestimo, Livro, Membro
+from reservas import services
 from reservas.models import Reserva
 from reservas.services import expirar_reservas_vencidas, promover_fila
 
@@ -771,7 +765,6 @@ class PromoverFilaTests(ReservaBaseTest):
 
         emprestimo.status = "DEVOLVIDO"
         emprestimo.data_devolucao = timezone.localdate()
-        emprestimo.save(update_fields=["status", "data_devolucao"])
         emprestimo.save(update_fields=["status", "data_devolucao"])
 
         primeira.refresh_from_db()
