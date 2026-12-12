@@ -9,7 +9,7 @@ from django.utils import timezone
 
 from biblioteca.models import Emprestimo, Livro, Membro
 from reservas.models import Reserva
-from reservas.services import notificar_reserva, reenviar_avisos_pendentes
+from reservas.services import enviar_aviso_reserva, reenviar_avisos_pendentes
 
 
 class FluxoReservaTests(TestCase):
@@ -46,7 +46,7 @@ class FluxoReservaTests(TestCase):
         self.assertEqual(fila.status, Reserva.Status.AGUARDANDO_RETIRADA)
         self.assertIsNotNone(fila.notificada_em)
         self.assertEqual(mail.outbox[0].to, [self.proximo.email])
-        self.assertFalse(notificar_reserva(fila.pk))
+        self.assertFalse(enviar_aviso_reserva(fila.pk))
         self.assertEqual(len(mail.outbox), 1)
 
     def test_devolucao_promove_primeira_reserva(self):
@@ -65,9 +65,9 @@ class FluxoReservaTests(TestCase):
             status=Reserva.Status.AGUARDANDO_RETIRADA,
             expira_em=timezone.now() + timedelta(hours=1),
         )
-        with patch("reservas.services.send_mail", side_effect=OSError("SMTP indisponível")):
+        with patch("biblioteca.utils.send_mail", side_effect=OSError("SMTP indisponível")):
             with self.assertLogs("reservas.services", level="ERROR"):
-                self.assertFalse(notificar_reserva(ativa.pk))
+                self.assertFalse(enviar_aviso_reserva(ativa.pk))
         ativa.refresh_from_db()
         self.assertIsNone(ativa.notificada_em)
         self.assertEqual(reenviar_avisos_pendentes(), 1)

@@ -22,11 +22,13 @@
     {% for emprestimo in emprestimos_ativos %}
         <div>
             <h3>{{ emprestimo.livro.titulo }}</h3>
-            {% if emprestimo.status == "EMPRESTADO" %}
+            {% if emprestimo.pode_renovacao %}
                 <form method="post" action="{% url 'renovar_emprestimo' emprestimo.pk %}">
                     {% csrf_token %}
                     <button type="submit">Renovar empréstimo</button>
                 </form>
+            {% else %}
+                <p><small>{{ emprestimo.motivo_renovacao }}</small></p>
             {% endif %}
 
             <p>
@@ -76,6 +78,10 @@
                 <p>
                     Posição na fila: {{ reserva.posicao_na_fila }}
                 </p>
+                <form method="post" action="{% url 'reservas:cancelar' reserva.pk %}">
+                    {% csrf_token %}
+                    <button type="submit">Cancelar reserva</button>
+                </form>
             {% endif %}
 
             {% if reserva.status == "AGUARDANDO" %}
@@ -88,7 +94,7 @@
                     {% endif %}
                 </p>
 
-                {% if not reserva.esta_vencida %}
+                {% if reserva.expira_em and not reserva.esta_vencida %}
                     <form method="post" action="{% url 'responder_reserva' reserva.pk %}">
                         {% csrf_token %}
                         {% if not reserva.aceita_em %}

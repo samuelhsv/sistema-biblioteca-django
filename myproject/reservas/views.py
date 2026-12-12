@@ -19,16 +19,15 @@ def _membro_logado(request):
     return getattr(request.user, "membro", None)
 
 
-def _destino(request):
-    """
-    Volta para a página de onde veio o clique (campo 'next' do formulário).
-    """
+def _destino(request, padrao="portal:inicio"):
     proximo = request.POST.get("next", "")
     if url_has_allowed_host_and_scheme(
-        proximo, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+        proximo,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
     ):
         return proximo
-    return reverse("portal:inicio")
+    return reverse(padrao)
 
 
 @login_required
@@ -36,9 +35,14 @@ def _destino(request):
 def solicitar_reserva(request, livro_pk):
     livro = get_object_or_404(Livro, pk=livro_pk)
     membro = _membro_logado(request)
+
     if membro is None:
-        messages.error(request, "Seu usuário não está vinculado a um membro da biblioteca.")
+        messages.error(
+            request,
+            "Seu usuário não está vinculado a um membro da biblioteca."
+        )
         return redirect(_destino(request))
+
     try:
         reserva = services.solicitar(membro, livro)
     except ValidationError as erro:
@@ -46,23 +50,44 @@ def solicitar_reserva(request, livro_pk):
     else:
         if reserva.status == Reserva.Status.AGUARDANDO_RETIRADA:
             prazo = timezone.localtime(reserva.expira_em)
-            messages.success(request, f"Exemplar reservado! Retire até {prazo:%d/%m às %H:%M}.")
+            messages.success(
+                request,
+                f"Exemplar reservado! Retire até {prazo:%d/%m às %H:%M}."
+            )
         else:
-            messages.success(request, f"Você entrou na fila (posição {reserva.posicao_na_fila()}).")
+            messages.success(
+                request,
+                f"Você entrou na fila (posição {reserva.posicao_na_fila()})."
+            )
+
     return redirect(_destino(request))
 
 
 @login_required
 @require_POST
 def cancelar_reserva(request, pk):
-    reserva = get_object_or_404(Reserva, pk=pk, membro=_membro_logado(request))
+    membro = _membro_logado(request)
+
+    if membro is None:
+        messages.error(
+            request,
+            "Seu usuário não possui cadastro de membro."
+        )
+        return redirect("inicio")
+
+    reserva = get_object_or_404(
+        Reserva,
+        pk=pk,
+        membro=membro,
+    )
+
     try:
         services.cancelar(reserva)
     except ValidationError as erro:
         messages.error(request, " ".join(erro.messages))
     else:
         messages.success(request, "Reserva cancelada.")
-    return redirect(_destino(request))
+    return redirect(_destino(request, padrao="minha_conta"))
 
 
 @require_http_methods(["GET", "POST"])

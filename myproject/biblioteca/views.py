@@ -2,12 +2,12 @@ from django.core.exceptions import ObjectDoesNotExist, ValidationError
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.http import Http404, HttpResponseBadRequest
-from reservas.services import responder_reserva
-
 from django.shortcuts import render, redirect, get_object_or_404
 from django.views import View
 from django.core.paginator import Paginator
 from django.utils import timezone
+
+from reservas.services import responder_reserva
 
 from .models import Emprestimo
 
@@ -26,6 +26,8 @@ def inicio(request):
         "biblioteca/inicio.html",
         {"membro": membro},
     )
+
+
 class RenovarEmprestimoView(LoginRequiredMixin, View):
 
     def post(self, request, pk):
@@ -45,7 +47,7 @@ class RenovarEmprestimoView(LoginRequiredMixin, View):
             emprestimo.renovar()
             messages.success(request, "Empréstimo renovado com sucesso!")
         except ValidationError as erro:
-            messages.error(request, erro.message)
+            messages.error(request, " ".join(erro.messages))
 
         return redirect("minha_conta")
 
@@ -77,7 +79,7 @@ class MinhaContaView(LoginRequiredMixin, View):
             emprestimo.dias_restantes = max(diferenca, 0)
             emprestimo.dias_atraso = max(-diferenca, 0)
             emprestimo.vence_hoje = diferenca == 0
-
+            emprestimo.pode_renovacao, emprestimo.motivo_renovacao = emprestimo.pode_renovar()
 
         reservas = membro.reservas.select_related(
             "livro"
@@ -100,7 +102,7 @@ class MinhaContaView(LoginRequiredMixin, View):
                 "reservas": reservas,
                 "historico": historico_paginado,
             },
-    )
+        )
 
 
 class ResponderReservaView(LoginRequiredMixin, View):
