@@ -75,7 +75,7 @@ def responder_reserva(request, token):
         reserva = Reserva.objects.get(token=token)
     except Reserva.DoesNotExist:
         return render(request, "reservas/link_invalido.html", status=404)
-    if reserva.status != Reserva.Status.AGUARDANDO_RETIRADA:
+    if not services.pode_responder(reserva):
         return render(request, "reservas/link_invalido.html")
 
     if request.method == "GET":
@@ -85,17 +85,18 @@ def responder_reserva(request, token):
     if escolha not in {"aceitar", "recusar"}:
         return render(request, "reservas/responder.html", {"reserva": reserva}, status=400)
 
-    with transaction.atomic():
-        reserva = Reserva.objects.select_for_update().get(pk=reserva.pk)
-        if reserva.status != Reserva.Status.AGUARDANDO_RETIRADA:
+    if escolha == "recusar":
+        try:
+            services.cancelar(reserva, por_link=True)
+        except (ValidationError, Reserva.DoesNotExist):
             return render(request, "reservas/link_invalido.html")
-        if escolha == "aceitar":
+        return render(request, "reservas/resposta_recusada.html")
+
+    with transaction.atomic():
+        reserva = Reserva.objects.select_for_update().filter(pk=reserva.pk).first()
+        if reserva is None or not services.pode_responder(reserva):
+            return render(request, "reservas/link_invalido.html")
+        if reserva.aceita_em is None:
             reserva.aceita_em = timezone.now()
             reserva.save(update_fields=["aceita_em"])
-            return render(request, "reservas/resposta_confirmada.html", {"reserva": reserva})
-
-        reserva.status = Reserva.Status.CANCELADA
-        reserva.encerrada_em = timezone.now()
-        reserva.save(update_fields=["status", "encerrada_em"])
-        services.promover_fila(reserva.livro)
-    return render(request, "reservas/resposta_recusada.html")
+    return render(request, "reservas/resposta_confirmada.html", {"reserva": reserva})
