@@ -56,19 +56,25 @@ Depois: aba **Web** → botão **Reload**.
 Para recriar os dados de teste, veja [docs/FIXTURES.md](docs/FIXTURE.md).
 
 ## 4. Atualizar a produção
-(igual à seção 3, mas com `main`, e **backup antes do migrate**)
+(igual à seção 3, mas com `main`; faça o backup antes de atualizar código ou banco)
 ```bash
 cd ~/sistema-biblioteca-django
 source ~/.virtualenvs/.venv/bin/activate
+mkdir -p backups
+cp myproject/db.sqlite3 backups/db-$(date +%F-%H%M%S).sqlite3
 git pull origin main
 pip install -r requirements.txt
 cd myproject
-mkdir -p backups
-cp db.sqlite3 backups/db-$(date +%F).sqlite3
 python manage.py migrate
 python manage.py collectstatic --noinput
 ```
 Depois: aba **Web** → botão **Reload**.
+
+Uma vez por semana, baixe a cópia mais recente de `backups/` para o repositório
+institucional de backups ou armazenamento criptografado fora do PythonAnywhere.
+Restrinja a cópia às pessoas responsáveis pela operação e confirme que o arquivo
+baixado abre e tem tamanho plausível. Não armazene backups em repositório Git,
+nem no mesmo servidor como única cópia.
 
 
 ## 5. Como verificar
