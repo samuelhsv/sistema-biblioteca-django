@@ -125,8 +125,12 @@
                     <form method="POST" action="{% url 'reservas:solicitar' livro.pk %}">
                         {% csrf_token %}
                         <input type="hidden" name="next" value="{{ livro.get_absolute_url }}">
-                        <button type="submit">Solicitar empréstimo</button>
+                        <button type="submit">Solicitar reserva</button>
                     </form>
+
+                {% elif situacao.codigo == Situacao.INDISPONIVEL %}
+
+                    <p>Este livro está indisponível para novas reservas.</p>
 
                 {% elif situacao.codigo == Situacao.SEM_EXEMPLAR %}
 

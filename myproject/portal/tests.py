@@ -316,7 +316,15 @@ class DetalheLivroTest(TestCase):
 
         self.assertEqual(resposta.status_code, 200)
         self.assertContains(resposta, "Há exemplares disponíveis para solicitação.")
-        self.assertContains(resposta, "Solicitar empréstimo")
+        self.assertContains(resposta, "Solicitar reserva")
+
+        self.livro.disponivel = False
+        self.livro.save(update_fields=["disponivel"])
+
+        resposta = self.client.get(self.livro.get_absolute_url())
+        self.assertContains(resposta, "Este livro está indisponível para novas reservas.")
+        self.assertNotContains(resposta, "Entrar na fila")
+        self.assertNotContains(resposta, "Solicitar reserva")
 
     def test_membro_com_devolucao_pendente_ve_aviso(self):
         curso = Curso.objects.create(

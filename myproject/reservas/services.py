@@ -111,6 +111,7 @@ class Situacao:
     PENDENCIA = "PENDENCIA"
     LIVRE = "LIVRE"
     SEM_EXEMPLAR = "SEM_EXEMPLAR"
+    INDISPONIVEL = "INDISPONIVEL"
 
 
 @dataclass(frozen=True)
@@ -138,7 +139,7 @@ def situacao_reserva(membro, livro):
     if membro.possui_pendencia():
         return SituacaoReserva(Situacao.PENDENCIA, fila=fila)
     if not livro.disponivel and livro.qtd_disponivel > 0:
-        return SituacaoReserva(Situacao.SEM_EXEMPLAR, fila=fila)
+        return SituacaoReserva(Situacao.INDISPONIVEL, fila=fila)
     if fila:
         return SituacaoReserva(Situacao.NA_FILA, fila=fila)
     if livro.qtd_livre_para_reserva > 0:
