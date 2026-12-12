@@ -82,6 +82,9 @@ O planejamento detalhado, com tarefas, responsáveis e datas, está em [`BACKLOG
 O projeto usa a arquitetura **MVT** (Model-View-Template) do Django.
 
 - **Banco de dados:** SQLite, para homologação rápida e portabilidade. Como toda a persistência passa pelo ORM, a migração para PostgreSQL exige apenas trocar os parâmetros de conexão.
+
+- **Limitação de busca:** no SQLite, consultas com `icontains` não ignoram acentos. Por exemplo, buscar por `Jose` não encontra `José`. Essa limitação deve ser considerada nas pesquisas do catálogo.
+
 - **Integridade referencial:**
   - Entidades de dependência absoluta usam `on_delete=models.CASCADE` (um empréstimo não existe sem o livro e o membro).
   - Entidades de classificação usam `SET_NULL` com `null=True` (apagar uma Categoria não apaga os livros).

@@ -1,7 +1,8 @@
 
 from django.test import TestCase
 from django.urls import reverse
-from biblioteca.models import Categoria, Livro
+from biblioteca.models import Categoria, Livro, Autor, Membro
+from reservas.models import Reserva
 
 
 class PaginaInicialTest(TestCase):
@@ -48,3 +49,190 @@ class CatalogoTest(TestCase):
 
         self.assertEqual(resposta.status_code, 200)
         self.assertEqual(resposta.context['livros'].count(), 0)
+
+    def test_filtro_por_categoria(self):
+        categoria1 = Categoria.objects.create(nome='Tecnologia')
+        categoria2 = Categoria.objects.create(nome='Literatura')
+
+        Livro.objects.create(
+            titulo='Python para Iniciantes',
+            categoria=categoria1
+        )
+
+        Livro.objects.create(
+            titulo='Dom Casmurro',
+            categoria=categoria2
+        )
+
+        resposta = self.client.get(
+            reverse('portal:catalogo'),
+            {'categoria': categoria1.id}
+        )
+
+        self.assertEqual(resposta.status_code, 200)
+        self.assertContains(resposta, 'Python para Iniciantes')
+        self.assertNotContains(resposta, 'Dom Casmurro')
+
+    def test_filtro_somente_disponiveis(self):
+        categoria = Categoria.objects.create(nome='Tecnologia')
+
+        livro_reservado = Livro.objects.create(
+            titulo='Livro reservado',
+            categoria=categoria,
+            qtd_total=1,
+            qtd_disponivel=1
+        )
+
+        livro_disponivel = Livro.objects.create(
+            titulo='Livro disponível',
+            categoria=categoria,
+            qtd_total=3,
+            qtd_disponivel=3
+        )
+
+        membro = Membro.objects.create(tipo_membro='ADMIN')
+
+        Reserva.objects.create(
+            livro=livro_disponivel,
+            membro=membro,
+            status=Reserva.Status.AGUARDANDO_RETIRADA
+        )
+
+        Reserva.objects.create(
+            livro=livro_reservado,
+            membro=membro,
+            status=Reserva.Status.AGUARDANDO_RETIRADA
+        )
+
+        resposta = self.client.get(
+            reverse('portal:catalogo'),
+            {'disponiveis': '1'}
+        )
+
+        self.assertEqual(resposta.status_code, 200)
+        self.assertNotContains(resposta, 'Livro reservado')
+        self.assertContains(resposta, 'Livro disponível')
+        self.assertContains(resposta, 'Disponível (2)')
+
+    def test_livro_indisponivel_exibe_quantidade_na_fila(self):
+        categoria = Categoria.objects.create(nome='Literatura')
+
+        livro = Livro.objects.create(
+            titulo='Livro sem exemplares livres',
+            categoria=categoria,
+            qtd_total=1,
+            qtd_disponivel=1
+        )
+
+        membro = Membro.objects.create(tipo_membro='ADMIN')
+
+        Reserva.objects.create(
+            livro=livro,
+            membro=membro,
+            status=Reserva.Status.AGUARDANDO_RETIRADA
+        )
+        outro_membro = Membro.objects.create(tipo_membro='ADMIN')
+
+        Reserva.objects.create(
+            livro=livro,
+            membro=outro_membro,
+            status=Reserva.Status.NA_FILA
+        )
+
+        resposta = self.client.get(reverse('portal:catalogo'))
+
+        self.assertEqual(resposta.status_code, 200)
+        self.assertContains(resposta, 'Indisponível')
+        self.assertContains(resposta, '1 na fila')
+
+    def test_paginacao_com_12_livros_por_pagina(self):
+        categoria = Categoria.objects.create(nome='Tecnologia')
+
+        for i in range(13):
+            Livro.objects.create(
+                titulo=f'Livro {i + 1}',
+                categoria=categoria
+            )
+
+        resposta = self.client.get(
+            reverse('portal:catalogo'),
+            {'categoria': categoria.id}
+        )
+
+        self.assertEqual(resposta.status_code, 200)
+        self.assertEqual(len(resposta.context['livros']), 12)
+        self.assertTrue(resposta.context['is_paginated'])
+
+        segunda_pagina = self.client.get(
+            reverse('portal:catalogo'),
+            {
+                'categoria': categoria.id,
+                'page': 2
+            }
+        )
+
+        self.assertEqual(segunda_pagina.status_code, 200)
+        self.assertEqual(len(segunda_pagina.context['livros']), 1)
+        self.assertContains(segunda_pagina, 'Livro 9')
+
+        self.assertContains(
+            segunda_pagina,
+            f'categoria={categoria.id}'
+        )
+
+    def test_busca_por_autor(self):
+        autor = Autor.objects.create(
+            primeiro_nome='Machado',
+            sobrenome='de Assis'
+        )
+
+        livro = Livro.objects.create(
+            titulo='Memórias Póstumas'
+        )
+        livro.autores.add(autor)
+
+        resposta = self.client.get(
+            reverse('portal:catalogo'),
+            {'q': 'Machado'}
+        )
+
+        self.assertEqual(resposta.status_code, 200)
+        self.assertContains(resposta, livro.titulo)
+
+    def test_busca_por_autor_com_filtro_de_categoria(self):
+        categoria = Categoria.objects.create(nome='Literatura')
+        outra_categoria = Categoria.objects.create(nome='Tecnologia')
+
+        autor = Autor.objects.create(
+            primeiro_nome='Machado',
+            sobrenome='de Assis'
+        )
+
+        livro = Livro.objects.create(
+            titulo='Dom Casmurro',
+            categoria=categoria
+        )
+        livro.autores.add(autor)
+
+        outro_livro = Livro.objects.create(
+            titulo='Livro de Tecnologia',
+            categoria=outra_categoria
+        )
+        outro_livro.autores.add(autor)
+
+        resposta = self.client.get(
+            reverse('portal:catalogo'),
+            {
+                'q': 'Machado',
+                'categoria': categoria.id
+            }
+        )
+
+        self.assertEqual(resposta.status_code, 200)
+        self.assertContains(resposta, 'Dom Casmurro')
+        self.assertNotContains(resposta, 'Livro de Tecnologia')
+
+    def test_catalogo_acessivel_sem_login(self):
+        resposta = self.client.get(reverse('portal:catalogo'))
+
+        self.assertEqual(resposta.status_code, 200)

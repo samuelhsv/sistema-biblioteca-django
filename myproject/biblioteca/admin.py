@@ -222,14 +222,26 @@ class EmprestimoAdmin(SimpleHistoryAdmin):
 
     @admin.action(description="Renovar empréstimos selecionados")
     def renovar_selecionados(self, request, queryset):
-        renovados = ignorados = 0
+        renovados = 0
+        motivos_ignorados = {}
 
         for emprestimo in queryset:
+            pode_renovar, motivo = emprestimo.pode_renovar()
+
+            if not pode_renovar:
+                motivos_ignorados[motivo] = (
+                    motivos_ignorados.get(motivo, 0) + 1
+                )
+                continue
+
             try:
                 emprestimo.renovar()
                 renovados += 1
-            except ValidationError:
-                ignorados += 1
+            except ValidationError as erro:
+                motivo = "; ".join(erro.messages)
+                motivos_ignorados[motivo] = (
+                    motivos_ignorados.get(motivo, 0) + 1
+                )
 
         if renovados:
             self.message_user(
@@ -238,10 +250,10 @@ class EmprestimoAdmin(SimpleHistoryAdmin):
                 messages.SUCCESS,
             )
 
-        if ignorados:
+        for motivo, quantidade in motivos_ignorados.items():
             self.message_user(
                 request,
-                f"{ignorados} empréstimo(s) não puderam ser renovados.",
+                f"{quantidade} empréstimo(s) não renovado(s): {motivo}",
                 messages.WARNING,
             )
 
@@ -269,7 +281,7 @@ class LivroAdmin(SimpleHistoryAdmin):
     list_filter = ("categoria", "disponivel")
     search_fields = ("titulo", "autores__primeiro_nome", "autores__sobrenome")
     filter_horizontal = ("autores",)
-    actions = ["verificar_consistencia_estoque"]
+    actions = ["verificar_consistencia_estoque", "reprocessar_fila"]
 
     def save_model(self, request, obj, form, change):
         if not change:
@@ -315,3 +327,18 @@ class LivroAdmin(SimpleHistoryAdmin):
                 request,
                 "Estoque consistente para todos os livros selecionados."
             )
+
+    @admin.action(description="Reprocessar fila", permissions=["change"])
+    def reprocessar_fila(self, request, queryset):
+        from reservas.services import promover_fila
+
+        total_promovidas = 0
+        for livro_id in queryset.values_list("pk", flat=True):
+            livro = Livro.objects.get(pk=livro_id)
+            total_promovidas += len(promover_fila(livro))
+
+        self.message_user(
+            request,
+            f"Reservas promovidas: {total_promovidas}.",
+            messages.SUCCESS,
+        )

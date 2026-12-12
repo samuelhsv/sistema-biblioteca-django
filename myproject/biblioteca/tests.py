@@ -454,6 +454,116 @@ class EmprestimoTests(TestCase):
 
         self.assertEqual(emprestimo.qtd_renovacoes, 0)
 
+    def test_aluno_pode_renovar_duas_vezes_sem_ultrapassar_30_dias(self):
+        emprestimo = self.criar_emprestimo()
+
+        data_limite = (
+            timezone.localtime(emprestimo.data_emprestimo).date()
+            + timedelta(days=30)
+        )
+
+        # Primeira renovação: prazo total de 28 dias.
+        emprestimo.renovar()
+        emprestimo.refresh_from_db()
+
+        self.assertEqual(
+            emprestimo.data_prevista_devolucao,
+            timezone.localtime(emprestimo.data_emprestimo).date()
+            + timedelta(days=28),
+        )
+
+        # Segunda renovação: limita o prazo total a 30 dias.
+        emprestimo.renovar()
+        emprestimo.refresh_from_db()
+
+        self.assertEqual(
+            emprestimo.data_prevista_devolucao,
+            data_limite,
+        )
+        self.assertEqual(emprestimo.qtd_renovacoes, 2)
+
+        # Terceira renovação deve ser recusada.
+        with self.assertRaises(ValidationError):
+            emprestimo.renovar()
+
+        emprestimo.refresh_from_db()
+        self.assertEqual(emprestimo.data_prevista_devolucao, data_limite)
+        self.assertEqual(emprestimo.qtd_renovacoes, 2)
+
+    def test_membro_com_outro_emprestimo_vencido_nao_pode_renovar(self):
+        outro_livro = Livro.objects.create(
+            titulo="Outro Livro",
+            qtd_total=5,
+            qtd_disponivel=5,
+        )
+
+        Emprestimo.objects.create(
+            membro=self.membro,
+            livro=outro_livro,
+            status="ATRASADO",
+            data_prevista_devolucao=timezone.localdate() - timedelta(days=1),
+        )
+
+        emprestimo = self.criar_emprestimo()
+        data_anterior = emprestimo.data_prevista_devolucao
+
+        pode_renovar, motivo = emprestimo.pode_renovar()
+
+        self.assertFalse(pode_renovar)
+
+        with self.assertRaises(ValidationError):
+            emprestimo.renovar()
+
+        emprestimo.refresh_from_db()
+        self.assertEqual(emprestimo.data_prevista_devolucao, data_anterior)
+        self.assertEqual(emprestimo.qtd_renovacoes, 0)
+
+    def test_renovar_nao_altera_quantidade_disponivel_do_livro(self):
+        emprestimo = self.criar_emprestimo()
+
+        self.livro.refresh_from_db()
+        estoque_anterior = self.livro.qtd_disponivel
+
+        emprestimo.renovar()
+
+        self.livro.refresh_from_db()
+
+        self.assertEqual(
+            self.livro.qtd_disponivel,
+            estoque_anterior,
+        )
+
+    def test_renovacao_com_post_autenticado(self):
+        emprestimo = self.criar_emprestimo()
+        data_anterior = emprestimo.data_prevista_devolucao
+
+        Usuario = get_user_model()
+        usuario = Usuario.objects.create_user(
+            username="ana",
+            password="senha123",
+        )
+
+        self.membro.usuario = usuario
+        self.membro.save()
+
+        self.client.login(
+            username="ana",
+            password="senha123",
+        )
+
+        resposta = self.client.post(
+            reverse("renovar_emprestimo", args=[emprestimo.pk])
+        )
+
+        self.assertEqual(resposta.status_code, 302)
+
+        emprestimo.refresh_from_db()
+
+        self.assertEqual(
+            emprestimo.data_prevista_devolucao,
+            data_anterior + timedelta(days=14),
+        )
+        self.assertEqual(emprestimo.qtd_renovacoes, 1)
 
     def test_marcar_atrasados_atualiza_emprestimo_vencido(self):
         emprestimo = Emprestimo.objects.create(
