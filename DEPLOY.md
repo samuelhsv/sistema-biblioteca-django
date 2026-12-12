@@ -150,10 +150,11 @@ se a conta oferecer tarefas agendadas, abra a aba **Tasks**, configure
 uma execução diária e use os caminhos absolutos do Python do ambiente
 virtual e do `manage.py` do ambiente correspondente.
 
-Sem tarefa agendada, execute o comando pelo console. O catálogo e a página
-inicial trabalham apenas com leitura. O admin permite processar reservas
-vencidas manualmente. Use um intervalo compatível com o prazo de retirada
-de 24 horas. A rotina também tenta reenviar avisos ainda pendentes.
+Sem tarefa agendada, execute o comando pelo console quando necessário.
+A página inicial e o catálogo do portal, assim como a lista de reservas
+no admin, também processam as reservas vencidas. No admin, a ação
+**Processar reservas vencidas agora** processa todas as reservas vencidas.
+A rotina também tenta reenviar avisos ainda pendentes.
 
 Configure SITE_URL com a URL HTTPS do ambiente e o backend de e-mail com
 as credenciais de homologação. Valide um aviso usando uma conta de teste.

@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import UTC, datetime, time, timedelta
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import User
@@ -350,7 +350,7 @@ class EmprestimoTests(TestCase):
         emprestimo = self.criar_emprestimo()
 
         limite = (
-            emprestimo.data_emprestimo.date() + timedelta(days=30)
+            timezone.localdate(emprestimo.data_emprestimo) + timedelta(days=30)
         )
         emprestimo.data_prevista_devolucao = limite
         emprestimo.save()
@@ -361,6 +361,23 @@ class EmprestimoTests(TestCase):
 
         with self.assertRaises(ValidationError):
             emprestimo.renovar()
+
+    @timezone.override("America/Sao_Paulo")
+    def test_limite_de_renovacao_considera_o_dia_local_do_emprestimo(self):
+        hoje = timezone.localdate()
+        emprestimo = Emprestimo.objects.create(
+            membro=self.membro,
+            livro=self.livro,
+            data_emprestimo=datetime.combine(hoje, time(2, 30), tzinfo=UTC),
+            data_prevista_devolucao=hoje + timedelta(days=28),
+        )
+
+        self.assertTrue(emprestimo.pode_renovar()[0])
+        emprestimo.renovar()
+        emprestimo.refresh_from_db()
+
+        self.assertEqual(emprestimo.data_prevista_devolucao, hoje + timedelta(days=29))
+        self.assertFalse(emprestimo.pode_renovar()[0])
 
     def test_nao_permite_renovar_emprestimo_atrasado(self):
         emprestimo = self.criar_emprestimo()

@@ -356,7 +356,7 @@ class Emprestimo(models.Model):
         if self.livro.reservas.filter(status="NA_FILA").exists():
             return False, "Este livro possui pessoas na fila de espera."
 
-        limite = self.data_emprestimo.date() + timedelta(
+        limite = timezone.localdate(self.data_emprestimo) + timedelta(
             days=settings.BIBLIOTECA_LIMITE_TOTAL_DIAS
         )
 
@@ -374,7 +374,7 @@ class Emprestimo(models.Model):
             if not pode:
                 raise ValidationError(motivo)
 
-            limite = atual.data_emprestimo.date() + timedelta(
+            limite = timezone.localdate(atual.data_emprestimo) + timedelta(
                 days=settings.BIBLIOTECA_LIMITE_TOTAL_DIAS
             )
             self.data_prevista_devolucao = min(
@@ -450,10 +450,6 @@ class Emprestimo(models.Model):
                     if not livro.disponivel or livro.qtd_disponivel <= 0:
                         raise ValidationError(
                             {"livro": "O livro não está disponível para empréstimo."}
-                        )
-                    if livro.qtd_livre_para_reserva <= 0:
-                        raise ValidationError(
-                            {"livro": "Todos os exemplares disponíveis estão reservados para a fila."}
                         )
                     if livro.qtd_livre_para_reserva <= 0:
                         raise ValidationError(
