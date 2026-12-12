@@ -1,0 +1,9 @@
+Seu livro está disponível para retirada!
+
+Livro: {{ livro.titulo }}
+Prazo para retirada: {{ prazo_formatado }}
+Local: {{ endereco }}
+Horário: {{ horario }}
+
+Para responder à reserva, acesse o link abaixo e escolha Aceitar ou Recusar:
+{{ url_resposta }}

@@ -41,7 +41,7 @@
                 <span style="color: orange; font-weight: bold;">
                     Devolução prevista para hoje!
                 </span>
-                        {% else %}
+            {% else %}
                 <span style="color: green;">
                     Restam {{ emprestimo.dias_restantes }} dia(s) para devolver.
                 </span>
@@ -108,6 +108,20 @@
                     <p style="color: red;">
                         Prazo de retirada vencido!
                     </p>
+                {% else %}
+                    <form method="post" action="{% url 'reservas:responder' reserva.token %}">
+                        {% csrf_token %}
+                        <button type="submit" name="escolha" value="aceitar">
+                            Aceitar
+                        </button>
+                    </form>
+
+                    <form method="post" action="{% url 'reservas:responder' reserva.token %}">
+                        {% csrf_token %}
+                        <button type="submit" name="escolha" value="recusar">
+                            Recusar
+                        </button>
+                    </form>
                 {% endif %}
             {% endif %}
         </div>
@@ -117,7 +131,6 @@
 {% else %}
     <p>Você não possui reservas.</p>
 {% endif %}
-<hr>
 
 <h2>Histórico de empréstimos</h2>
 

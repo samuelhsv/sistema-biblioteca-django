@@ -3,26 +3,27 @@ from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 from io import StringIO
 from unittest.mock import patch
-from django.test import TestCase
-from django.utils import timezone
-from biblioteca.models import Categoria, Livro, Membro, Curso
-from reservas.models import Reserva
-from django.contrib.auth import get_user_model
-from django.urls import reverse
-from . import services
 
+from django.contrib.auth import get_user_model
+from django.core import mail
+from django.core.exceptions import ValidationError
+from django.core.management import call_command
 from django.db import close_old_connections, connection
 from django.test import TestCase, TransactionTestCase
 from django.test.utils import CaptureQueriesContext
-from django.utils import timezone
 from django.urls import reverse
-from django.core.management import call_command
+from django.utils import timezone
+
+from biblioteca.models import Categoria, Livro, Membro, Curso, Emprestimo
+from reservas.models import Reserva
+from reservas import services
+from reservas.services import expirar_reservas_vencidas, promover_fila
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 
 from biblioteca.models import Categoria, Livro, Membro, Curso, Emprestimo
 from reservas.models import Reserva
-from reservas.services import expirar_reservas_vencidas
+from reservas.services import expirar_reservas_vencidas, promover_fila
 
 
 class ReservaTests(TestCase):
@@ -67,6 +68,140 @@ class ReservaTests(TestCase):
 
         self.assertEqual(reserva.status, Reserva.Status.NA_FILA)
         self.assertIsNotNone(reserva.criada_em)
+
+    def test_promocao_envia_email_com_prazo_e_link_de_resposta(self):
+        reserva = self.criar_reserva()
+
+        with self.captureOnCommitCallbacks(execute=True):
+            promovidas = promover_fila(self.livro)
+
+        self.assertEqual(promovidas, [reserva])
+        self.assertEqual(len(mail.outbox), 1)
+        mensagem = mail.outbox[0]
+        self.assertEqual(mensagem.to, [reserva.membro.email])
+        self.assertIn("Seu livro está disponível", mensagem.subject)
+        self.assertIn("IFMG — Campus Ibirité", mensagem.body)
+        self.assertIn("das 9h às 18h", mensagem.body)
+        self.assertEqual(mensagem.body.count(f"/reservas/{reserva.token}/responder/"), 1)
+        reserva.refresh_from_db()
+        self.assertTrue(reserva.avisada_por_email)
+
+    def test_promocao_sem_email_nao_interrompe_fluxo(self):
+        membro = Membro.objects.create(
+            nome_completo="Pessoa sem email", tipo_membro="ADMIN", email=None
+        )
+        reserva = self.criar_reserva(membro=membro)
+
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(promover_fila(self.livro), [reserva])
+        self.assertEqual(mail.outbox, [])
+        reserva.refresh_from_db()
+        self.assertFalse(reserva.avisada_por_email)
+
+    def test_get_responder_nao_altera_reserva(self):
+        reserva = self.criar_reserva(status=Reserva.Status.AGUARDANDO_RETIRADA)
+        reserva.expira_em = timezone.now() + timedelta(hours=24)
+        reserva.save(update_fields=["expira_em"])
+
+        resposta = self.client.get(reverse("reservas:responder", args=[reserva.token]))
+
+        self.assertEqual(resposta.status_code, 200)
+        self.assertContains(resposta, "Aceitar")
+        self.assertContains(resposta, "Recusar")
+        reserva.refresh_from_db()
+        self.assertIsNone(reserva.aceita_em)
+        self.assertEqual(reserva.status, Reserva.Status.AGUARDANDO_RETIRADA)
+
+    def test_post_aceitar_grava_data_de_aceite(self):
+        reserva = self.criar_reserva(
+            status=Reserva.Status.AGUARDANDO_RETIRADA,
+            expira_em=timezone.now() + timedelta(hours=24),
+        )
+
+        resposta = self.client.post(
+            reverse("reservas:responder", args=[reserva.token]),
+            {"escolha": "aceitar"},
+        )
+
+        self.assertEqual(resposta.status_code, 200)
+        self.assertContains(resposta, "Reserva confirmada!")
+        reserva.refresh_from_db()
+        self.assertIsNotNone(reserva.aceita_em)
+        self.assertEqual(reserva.status, Reserva.Status.AGUARDANDO_RETIRADA)
+
+    def test_post_recusar_promove_proxima_reserva_e_envia_email(self):
+        reserva = self.criar_reserva(
+            status=Reserva.Status.AGUARDANDO_RETIRADA,
+            expira_em=timezone.now() + timedelta(hours=24),
+        )
+        proxima = self.criar_reserva(membro=self.membros[1])
+
+        with self.captureOnCommitCallbacks(execute=True):
+            resposta = self.client.post(
+                reverse("reservas:responder", args=[reserva.token]),
+                {"escolha": "recusar"},
+            )
+
+        self.assertEqual(resposta.status_code, 200)
+        reserva.refresh_from_db()
+        proxima.refresh_from_db()
+        self.assertEqual(reserva.status, Reserva.Status.CANCELADA)
+        self.assertIsNotNone(reserva.encerrada_em)
+        self.assertEqual(proxima.status, Reserva.Status.AGUARDANDO_RETIRADA)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, [proxima.membro.email])
+
+    def test_reserva_vencida_nao_pode_ser_respondida_antes_da_rotina(self):
+        reserva = self.criar_reserva(
+            status=Reserva.Status.AGUARDANDO_RETIRADA,
+            expira_em=timezone.now() - timedelta(seconds=1),
+        )
+        url = reverse("reservas:responder", args=[reserva.token])
+        self.assertTemplateUsed(self.client.get(url), "reservas/link_invalido.html")
+        for escolha in ("aceitar", "recusar"):
+            resposta = self.client.post(url, {"escolha": escolha})
+            self.assertTemplateUsed(resposta, "reservas/link_invalido.html")
+        reserva.refresh_from_db()
+        self.assertIsNone(reserva.aceita_em)
+        self.assertEqual(reserva.status, Reserva.Status.AGUARDANDO_RETIRADA)
+
+    def test_falha_de_smtp_preserva_promocao_e_permite_reenvio(self):
+        reserva = self.criar_reserva()
+        with patch("reservas.services.enviar_email", side_effect=OSError("SMTP indisponível")):
+            with self.assertLogs("reservas.services", level="ERROR"):
+                with self.captureOnCommitCallbacks(execute=True):
+                    promover_fila(self.livro)
+        reserva.refresh_from_db()
+        self.assertEqual(reserva.status, Reserva.Status.AGUARDANDO_RETIRADA)
+        self.assertFalse(reserva.avisada_por_email)
+        self.assertIsNone(reserva.notificada_em)
+        self.assertEqual(services.reenviar_avisos_pendentes(), 1)
+        self.assertEqual(services.reenviar_avisos_pendentes(), 0)
+        reserva.refresh_from_db()
+        self.assertTrue(reserva.avisada_por_email)
+        self.assertEqual(mail.outbox[0].to, [reserva.membro.email])
+
+    def test_token_invalido_mostra_pagina_amigavel(self):
+        resposta = self.client.get(
+            reverse("reservas:responder", args=["00000000-0000-0000-0000-000000000000"])
+        )
+
+        self.assertEqual(resposta.status_code, 404)
+        self.assertContains(resposta, "Este link não é mais válido", status_code=404)
+
+        resposta_malformada = self.client.get("/reservas/token-invalido/responder/")
+        self.assertEqual(resposta_malformada.status_code, 404)
+        self.assertContains(
+            resposta_malformada, "Este link não é mais válido", status_code=404
+        )
+
+    def test_reserva_que_nao_aguarda_mostra_link_invalido(self):
+        reserva = self.criar_reserva(status=Reserva.Status.CANCELADA)
+
+        resposta = self.client.get(reverse("reservas:responder", args=[reserva.token]))
+
+        self.assertEqual(resposta.status_code, 200)
+        self.assertContains(resposta, "Este link não é mais válido")
 
     def test_expira_apenas_reservas_aguardando_com_prazo_atingido(self):
         agora = timezone.now()
@@ -525,9 +660,10 @@ class CancelarReservaViewTests(TestCase):
 
         self.client.force_login(self.usuario)
 
-        resposta = self.client.post(
-            reverse("reservas:cancelar", args=[self.reserva.pk])
-        )
+        with self.captureOnCommitCallbacks(execute=True):
+            resposta = self.client.post(
+                reverse("reservas:cancelar", args=[self.reserva.pk])
+            )
 
         self.reserva.refresh_from_db()
         proxima_reserva.refresh_from_db()
@@ -558,7 +694,8 @@ class SolicitarTests(ReservaBaseTest):
     def test_exemplar_livre_vira_aguardando_com_prazo_24h(self):
         reserva = services.solicitar(self.m1, self.livro)
         self.assertEqual(reserva.status, Reserva.Status.AGUARDANDO_RETIRADA)
-        self.assertEqual(reserva.expira_em - reserva.notificada_em, services.PRAZO_RETIRADA)
+        self.assertIsNone(reserva.notificada_em)
+        self.assertGreater(reserva.expira_em, timezone.now())
 
     def test_segunda_pessoa_entra_na_fila(self):
         services.solicitar(self.m1, self.livro)          # fica com o único exemplar
@@ -633,8 +770,6 @@ class PromoverFilaTests(ReservaBaseTest):
         emprestimo.status = "DEVOLVIDO"
         emprestimo.data_devolucao = timezone.localdate()
         emprestimo.save(update_fields=["status", "data_devolucao"])
-        emprestimo.save(update_fields=["status", "data_devolucao"])
-
         primeira.refresh_from_db()
         segunda.refresh_from_db()
         self.livro.refresh_from_db()

@@ -14,4 +14,9 @@ urlpatterns = [
         views.cancelar_reserva,
         name="cancelar",
     ),
+    path(
+        "<str:token>/responder/",
+        views.responder_reserva,
+        name="responder",
+    ),
 ]
