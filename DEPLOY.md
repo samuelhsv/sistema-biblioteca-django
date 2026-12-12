@@ -150,8 +150,14 @@ se a conta oferecer tarefas agendadas, abra a aba **Tasks**, configure
 uma execução diária e use os caminhos absolutos do Python do ambiente
 virtual e do `manage.py` do ambiente correspondente.
 
-Sem tarefa agendada, execute o comando pelo console quando
-necessário. A abertura do início ou do catálogo do portal, e da lista
-de reservas no admin, também processa as reservas vencidas. No admin,
-a ação **Processar reservas vencidas agora** processa todas as reservas
-vencidas, independentemente dos itens selecionados.
+Sem tarefa agendada, execute o comando pelo console. O catálogo e a página
+inicial trabalham apenas com leitura. O admin permite processar reservas
+vencidas manualmente. Use um intervalo compatível com o prazo de retirada
+de 24 horas. A rotina também tenta reenviar avisos ainda pendentes.
+
+Configure SITE_URL com a URL HTTPS do ambiente e o backend de e-mail com
+as credenciais de homologação. Valide um aviso usando uma conta de teste.
+Com DEBUG=False, o Django redireciona HTTP para HTTPS e envia HSTS por
+3600 segundos por padrão. Confira o HTTPS no proxy antes de publicar.
+Se o proxy já aplicar o redirecionamento, SECURE_SSL_REDIRECT=False
+permite delegar o redirecionamento a ele.

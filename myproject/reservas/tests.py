@@ -1,22 +1,21 @@
-from datetime import timedelta
 from concurrent.futures import ThreadPoolExecutor
-from threading import Barrier
+from datetime import timedelta
 from io import StringIO
+from threading import Barrier
 from unittest.mock import patch
-from . import services
 
+from django.contrib.auth import get_user_model
+from django.core import mail
+from django.core.exceptions import ValidationError
+from django.core.management import call_command
 from django.db import close_old_connections, connection
 from django.test import TestCase, TransactionTestCase
 from django.test.utils import CaptureQueriesContext
-from django.utils import timezone
 from django.urls import reverse
-from django.core.management import call_command
-from django.core import mail
+from django.utils import timezone
 
-from django.contrib.auth import get_user_model
-from django.core.exceptions import ValidationError
-
-from biblioteca.models import Categoria, Livro, Membro, Curso, Emprestimo
+from biblioteca.models import Categoria, Curso, Emprestimo, Livro, Membro
+from reservas import services
 from reservas.models import Reserva
 from reservas.services import expirar_reservas_vencidas, promover_fila
 
@@ -267,7 +266,7 @@ class ReservaTests(TestCase):
         self.assertEqual(self.livro.qtd_disponivel, 3)
         self.assertEqual(self.livro.qtd_livre_para_reserva, 0)
 
-    def test_inicio_e_catalogo_processam_vencidas(self):
+    def test_inicio_e_catalogo_nao_alteram_reservas(self):
         for rota in ("portal:inicio", "portal:catalogo"):
             with self.subTest(rota=rota):
                 reserva = self.criar_reserva(
@@ -278,7 +277,7 @@ class ReservaTests(TestCase):
                 self.assertEqual(self.client.get(reverse(rota)).status_code, 200)
 
                 reserva.refresh_from_db()
-                self.assertEqual(reserva.status, Reserva.Status.EXPIRADA)
+                self.assertEqual(reserva.status, Reserva.Status.AGUARDANDO_RETIRADA)
 
     def test_lista_e_acao_do_admin_processam_vencidas(self):
         admin = get_user_model().objects.create_superuser(
@@ -567,6 +566,112 @@ class QuantidadeLivreParaReservaTests(TestCase):
         self.assertEqual(self.livro.qtd_disponivel, 3)
         self.assertTrue(self.livro.disponivel)
 
+class CancelarReservaViewTests(TestCase):
+    def setUp(self):
+        self.curso = Curso.objects.create(nome="Curso de teste")
+
+        self.usuario = get_user_model().objects.create_user(
+            username="usuario_teste",
+            password="senha123",
+        )
+
+        self.membro = Membro.objects.create(
+            usuario=self.usuario,
+            nome_completo="Usuário Teste",
+            tipo_membro="ALUNO",
+            email="usuario@example.com",
+            ra="12345",
+            curso=self.curso,
+            periodo=1,
+        )
+
+        self.categoria = Categoria.objects.create(nome="Categoria de teste")
+        self.livro = Livro.objects.create(
+            titulo="Livro de teste",
+            categoria=self.categoria,
+            qtd_total=5,
+            qtd_disponivel=5,
+        )
+
+        self.reserva = Reserva.objects.create(
+            membro=self.membro,
+            livro=self.livro,
+        )
+
+    def test_usuario_pode_cancelar_propria_reserva_na_fila(self):
+        self.client.force_login(self.usuario)
+
+        resposta = self.client.post(
+            reverse("reservas:cancelar", args=[self.reserva.pk])
+        )
+
+        self.reserva.refresh_from_db()
+
+        self.assertEqual(self.reserva.status, Reserva.Status.CANCELADA)
+        self.assertEqual(resposta.status_code, 302)
+
+    def test_usuario_nao_pode_cancelar_reserva_de_outra_pessoa(self):
+        outro_membro = Membro.objects.create(
+            nome_completo="Outro Usuário",
+            tipo_membro="ALUNO",
+            email="outro@example.com",
+            ra="67890",
+            curso=self.curso,
+            periodo=2,
+        )
+
+        self.reserva.membro = outro_membro
+        self.reserva.save()
+
+        self.client.force_login(self.usuario)
+
+        resposta = self.client.post(
+            reverse("reservas:cancelar", args=[self.reserva.pk])
+        )
+
+        self.reserva.refresh_from_db()
+
+        self.assertEqual(resposta.status_code, 404)
+        self.assertEqual(self.reserva.status, Reserva.Status.NA_FILA)
+
+    def test_cancelar_reserva_aguardando_promove_proxima_da_fila(self):
+        self.reserva.status = Reserva.Status.AGUARDANDO_RETIRADA
+        self.reserva.save()
+
+        outro_membro = Membro.objects.create(
+            nome_completo="Próximo Usuário",
+            tipo_membro="ALUNO",
+            email="proximo@example.com",
+            ra="67890",
+            curso=self.curso,
+            periodo=2,
+        )
+
+        proxima_reserva = Reserva.objects.create(
+            membro=outro_membro,
+            livro=self.livro,
+        )
+
+        self.client.force_login(self.usuario)
+
+        with self.captureOnCommitCallbacks(execute=True):
+            resposta = self.client.post(
+                reverse("reservas:cancelar", args=[self.reserva.pk])
+            )
+
+        self.reserva.refresh_from_db()
+        proxima_reserva.refresh_from_db()
+
+        self.assertEqual(resposta.status_code, 302)
+        self.assertEqual(self.reserva.status, Reserva.Status.CANCELADA)
+        self.assertEqual(
+            proxima_reserva.status,
+            Reserva.Status.AGUARDANDO_RETIRADA,
+        )
+        self.assertTrue(proxima_reserva.avisada_por_email)
+        self.assertIsNotNone(proxima_reserva.notificada_em)
+        self.assertEqual(mail.outbox[0].to, [outro_membro.email])
+        self.assertIsNotNone(proxima_reserva.expira_em)
 
 class ReservaBaseTest(TestCase):
     def setUp(self):
@@ -578,7 +683,7 @@ class ReservaBaseTest(TestCase):
         self.m1 = Membro.objects.create(nome_completo="Aluno Um", tipo_membro="ALUNO",
                                         ra="RA0001", curso=curso, periodo=1, usuario=self.user1)
         self.m2 = Membro.objects.create(nome_completo="Aluno Dois", tipo_membro="ALUNO",
-                                        ra="RA0002", curso=curso, periodo=1)    
+                                        ra="RA0002", curso=curso, periodo=1)
 
 
 class SolicitarTests(ReservaBaseTest):
@@ -660,7 +765,6 @@ class PromoverFilaTests(ReservaBaseTest):
 
         emprestimo.status = "DEVOLVIDO"
         emprestimo.data_devolucao = timezone.localdate()
-        emprestimo.save(update_fields=["status", "data_devolucao"])
         emprestimo.save(update_fields=["status", "data_devolucao"])
 
         primeira.refresh_from_db()
@@ -941,4 +1045,3 @@ class SituacaoReservaTests(ReservaBaseTest):
             situacao.codigo,
             "SEM_EXEMPLAR",
         )
-

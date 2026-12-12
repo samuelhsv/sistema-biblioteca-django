@@ -27,6 +27,8 @@ ALLOWED_HOSTS = os.environ.get("ALLOWED_HOSTS", "127.0.0.1,localhost").split(","
 if not DEBUG:
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
+    SECURE_SSL_REDIRECT = os.environ.get("SECURE_SSL_REDIRECT", "True") == "True"
+    SECURE_HSTS_SECONDS = int(os.environ.get("SECURE_HSTS_SECONDS", "3600"))
 
 INSTALLED_APPS = [
     'django.contrib.admin',
@@ -123,6 +125,6 @@ DEFAULT_FROM_EMAIL = os.environ.get(
 )
 SITE_URL = os.environ.get("SITE_URL", "http://127.0.0.1:8000")
 
-BIBLIOTECA_LIMITE_TOTAL_DIAS = 30
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
+BIBLIOTECA_LIMITE_TOTAL_DIAS = 30
