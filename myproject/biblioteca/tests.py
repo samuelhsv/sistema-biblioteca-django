@@ -437,7 +437,7 @@ class EmprestimoTests(TestCase):
         )
         self.assertEqual(emprestimo.qtd_renovacoes, 0)
 
-       
+
 
     def test_usuario_nao_autenticado_nao_pode_renovar(self):
         emprestimo = self.criar_emprestimo()
@@ -626,7 +626,7 @@ class EmprestimoTests(TestCase):
         emprestimo.refresh_from_db()
         self.assertEqual(emprestimo.status, "EMPRESTADO")
 
-    
+
 
     def test_devolvido_para_atrasado_e_devolvido_novamente_mantem_estoque(self):
         emprestimo = self.criar_emprestimo()
@@ -1073,7 +1073,7 @@ class MinhaContaTests(TestCase):
         self.assertEqual(resposta.status_code, 200)
         self.assertContains(
             resposta,
-            "Sua conta não possui um membro vinculado."        
+            "Sua conta não possui um membro vinculado."
         )
 
     def test_usuario_visualiza_apenas_seus_emprestimos(self):
@@ -1133,7 +1133,7 @@ class MinhaContaTests(TestCase):
 
         self.assertEqual(len(resposta.context["historico"]), 5)
         self.assertTrue(resposta.context["historico"].has_next())
-        
+
 class BloqueioEmprestimoPendenciaTests(TestCase):
     def setUp(self):
         self.curso = Curso.objects.create(nome="Ciência da Computação")
@@ -1242,4 +1242,3 @@ class BloqueioEmprestimoPendenciaTests(TestCase):
         emprestimo.full_clean()
 
         self.assertEqual(emprestimo.status, "ATRASADO")
-
