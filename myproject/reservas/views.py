@@ -17,7 +17,7 @@ def _membro_logado(request):
     return getattr(request.user, "membro", None)
 
 
-def _destino(request):
+def _destino(request, padrao="portal:inicio"):
     proximo = request.POST.get("next", "")
     if url_has_allowed_host_and_scheme(
         proximo,
@@ -25,7 +25,7 @@ def _destino(request):
         require_https=request.is_secure(),
     ):
         return proximo
-    return reverse("portal:inicio")
+    return reverse(padrao)
 
 
 @login_required
@@ -63,7 +63,7 @@ def solicitar_reserva(request, livro_pk):
 
 @login_required
 @require_POST
-def cancelar_reserva(request, reserva_id):
+def cancelar_reserva(request, pk):
     membro = _membro_logado(request)
 
     if membro is None:
@@ -75,7 +75,7 @@ def cancelar_reserva(request, reserva_id):
 
     reserva = get_object_or_404(
         Reserva,
-        pk=reserva_id,
+        pk=pk,
         membro=membro,
     )
 
@@ -86,4 +86,4 @@ def cancelar_reserva(request, reserva_id):
     else:
         messages.success(request, "Reserva cancelada com sucesso.")
 
-    return redirect("minha_conta")
+    return redirect(_destino(request, padrao="minha_conta"))

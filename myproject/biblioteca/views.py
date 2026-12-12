@@ -6,7 +6,7 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.utils import timezone
 from django.views import View
 
-from .models import Membro, Emprestimo
+from .models import Emprestimo
 
 
 def inicio(request):
@@ -106,6 +106,6 @@ class RenovarEmprestimoView(LoginRequiredMixin, View):
                 "Empréstimo renovado com sucesso!"
             )
         except ValidationError as erro:
-            messages.error(request, str(erro))
+            messages.error(request, " ".join(erro.messages))
 
         return redirect("minha_conta")

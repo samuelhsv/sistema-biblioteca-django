@@ -85,7 +85,7 @@
                 </p>
             {% endif %}
 
-            {% if reserva.status == "NA_FILA" %}
+            {% if reserva.status == "NA_FILA" or reserva.status == "AGUARDANDO" %}
                 <form method="post" action="{% url 'reservas:cancelar' reserva.id %}">
                     {% csrf_token %}
                     <button type="submit">

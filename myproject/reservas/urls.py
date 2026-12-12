@@ -10,7 +10,7 @@ urlpatterns = [
         name="solicitar",
     ),
     path(
-        "<int:reserva_id>/cancelar/",
+        "<int:pk>/cancelar/",
         views.cancelar_reserva,
         name="cancelar",
     ),
