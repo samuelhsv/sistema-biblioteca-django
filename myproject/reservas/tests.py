@@ -18,13 +18,6 @@ from biblioteca.models import Categoria, Livro, Membro, Curso, Emprestimo
 from reservas.models import Reserva
 from reservas import services
 from reservas.services import expirar_reservas_vencidas, promover_fila
-from django.contrib.auth import get_user_model
-from django.core.exceptions import ValidationError
-
-from biblioteca.models import Categoria, Livro, Membro, Curso, Emprestimo
-from reservas.models import Reserva
-from reservas.services import expirar_reservas_vencidas, promover_fila
-
 
 class ReservaTests(TestCase):
     @classmethod
