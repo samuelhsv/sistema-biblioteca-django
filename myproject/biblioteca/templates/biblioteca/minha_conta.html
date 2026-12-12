@@ -85,7 +85,7 @@
                 </p>
             {% endif %}
 
-            {% if reserva.status == "NA_FILA" or reserva.status == "AGUARDANDO" %}
+            {% if reserva.status == "NA_FILA" %}
                 <form method="post" action="{% url 'reservas:cancelar' reserva.id %}">
                     {% csrf_token %}
                     <button type="submit">
@@ -108,18 +108,16 @@
                     <p style="color: red;">
                         Prazo de retirada vencido!
                     </p>
-                {% else %}
+                {% elif reserva.expira_em %}
                     <form method="post" action="{% url 'reservas:responder' reserva.token %}">
                         {% csrf_token %}
-                        <button type="submit" name="escolha" value="aceitar">
-                            Aceitar
-                        </button>
-                    </form>
-
-                    <form method="post" action="{% url 'reservas:responder' reserva.token %}">
-                        {% csrf_token %}
+                        {% if not reserva.aceita_em %}
+                            <button type="submit" name="escolha" value="aceitar">
+                                Confirmar retirada
+                            </button>
+                        {% endif %}
                         <button type="submit" name="escolha" value="recusar">
-                            Recusar
+                            Liberar reserva
                         </button>
                     </form>
                 {% endif %}
