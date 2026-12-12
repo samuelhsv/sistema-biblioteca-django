@@ -27,6 +27,9 @@ def validar_solicitacao(membro, livro):
     """
     Levanta ValidationError com o motivo se o membro NÃO pode reservar o livro.
     """
+    if not livro.disponivel and livro.qtd_disponivel > 0:
+        raise ValidationError("Este livro está indisponível para novas reservas.")
+
     if membro.possui_pendencia():
         raise ValidationError("Você tem devolução pendente e não pode reservar novos livros.")
 
@@ -181,6 +184,7 @@ class Situacao:
     PENDENCIA = "PENDENCIA"
     LIVRE = "LIVRE"
     SEM_EXEMPLAR = "SEM_EXEMPLAR"
+    INDISPONIVEL = "INDISPONIVEL"
 
 
 @dataclass(frozen=True)
@@ -207,6 +211,8 @@ def situacao_reserva(membro, livro):
 
     if membro.possui_pendencia():
         return SituacaoReserva(Situacao.PENDENCIA, fila=fila)
+    if not livro.disponivel and livro.qtd_disponivel > 0:
+        return SituacaoReserva(Situacao.INDISPONIVEL, fila=fila)
     if fila:
         return SituacaoReserva(Situacao.NA_FILA, fila=fila)
     if livro.qtd_livre_para_reserva > 0:
