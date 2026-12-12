@@ -660,9 +660,10 @@ class CancelarReservaViewTests(TestCase):
 
         self.client.force_login(self.usuario)
 
-        resposta = self.client.post(
-            reverse("reservas:cancelar", args=[self.reserva.pk])
-        )
+        with self.captureOnCommitCallbacks(execute=True):
+            resposta = self.client.post(
+                reverse("reservas:cancelar", args=[self.reserva.pk])
+            )
 
         self.reserva.refresh_from_db()
         proxima_reserva.refresh_from_db()
@@ -673,7 +674,9 @@ class CancelarReservaViewTests(TestCase):
             proxima_reserva.status,
             Reserva.Status.AGUARDANDO_RETIRADA,
         )
+        self.assertTrue(proxima_reserva.avisada_por_email)
         self.assertIsNotNone(proxima_reserva.notificada_em)
+        self.assertEqual(mail.outbox[0].to, [outro_membro.email])
         self.assertIsNotNone(proxima_reserva.expira_em)
 
 class ReservaBaseTest(TestCase):
