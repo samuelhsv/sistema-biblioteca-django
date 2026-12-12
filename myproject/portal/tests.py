@@ -1,8 +1,11 @@
 
 from django.test import TestCase
 from django.urls import reverse
-from biblioteca.models import Categoria, Livro, Autor, Membro
+from biblioteca.models import Categoria, Livro, Autor, Membro, Curso, Emprestimo
 from reservas.models import Reserva
+from datetime import timedelta
+from django.contrib.auth.models import User
+from django.utils import timezone
 
 
 class PaginaInicialTest(TestCase):
@@ -131,6 +134,7 @@ class CatalogoTest(TestCase):
             membro=membro,
             status=Reserva.Status.AGUARDANDO_RETIRADA
         )
+
         outro_membro = Membro.objects.create(tipo_membro='ADMIN')
 
         Reserva.objects.create(
@@ -236,3 +240,133 @@ class CatalogoTest(TestCase):
         resposta = self.client.get(reverse('portal:catalogo'))
 
         self.assertEqual(resposta.status_code, 200)
+
+
+class DetalheLivroTest(TestCase):
+
+    def setUp(self):
+        self.livro = Livro.objects.create(
+            titulo='Livro para teste'
+        )
+
+    def test_detalhe_livro_existente(self):
+        resposta = self.client.get(
+            reverse(
+                'portal:detalhe_livro',
+                kwargs={'pk': self.livro.pk}
+            )
+        )
+
+        self.assertEqual(resposta.status_code, 200)
+        self.assertTemplateUsed(
+            resposta,
+            'portal/detalhe_livro.html'
+        )
+
+    def test_detalhe_livro_inexistente(self):
+        resposta = self.client.get(
+            reverse(
+                'portal:detalhe_livro',
+                kwargs={'pk': 99999}
+            )
+        )
+
+        self.assertEqual(resposta.status_code, 404)
+
+    def test_visitante_ve_link_de_login(self):
+        resposta = self.client.get(
+            reverse(
+                'portal:detalhe_livro',
+                kwargs={'pk': self.livro.pk}
+            )
+        )
+
+        self.assertEqual(resposta.status_code, 200)
+        self.assertContains(resposta, 'Entre para solicitar')
+        self.assertContains(
+            resposta,
+            f'?next={self.livro.get_absolute_url()}'
+        )
+
+    def test_membro_com_exemplar_disponivel_ve_botao_solicitar(self):
+        curso = Curso.objects.create(nome="Ciência da Computação")
+
+        usuario = User.objects.create_user(
+            username="joao",
+            password="senha123"
+        )
+
+        Membro.objects.create(
+            nome_completo="João Souza",
+            tipo_membro="ALUNO",
+            ra="54321",
+            curso=curso,
+            periodo=2,
+            usuario=usuario,
+        )
+
+        self.client.force_login(usuario)
+
+        resposta = self.client.get(
+            reverse(
+                'portal:detalhe_livro',
+                kwargs={'pk': self.livro.pk}
+            )
+        )
+
+        self.assertEqual(resposta.status_code, 200)
+        self.assertContains(resposta, "Há exemplares disponíveis para solicitação.")
+        self.assertContains(resposta, "Solicitar reserva")
+
+        self.livro.disponivel = False
+        self.livro.save(update_fields=["disponivel"])
+
+        resposta = self.client.get(self.livro.get_absolute_url())
+        self.assertContains(resposta, "Este livro está indisponível para novas reservas.")
+        self.assertNotContains(resposta, "Entrar na fila")
+        self.assertNotContains(resposta, "Solicitar reserva")
+
+    def test_membro_com_devolucao_pendente_ve_aviso(self):
+        curso = Curso.objects.create(
+            nome="Ciência da Computação"
+        )
+
+        usuario = User.objects.create_user(
+            username="ana",
+            password="senha123"
+        )
+
+        membro = Membro.objects.create(
+            nome_completo="Ana Souza",
+            tipo_membro="ALUNO",
+            ra="12345",
+            curso=curso,
+            periodo=4,
+            usuario=usuario,
+        )
+
+        Emprestimo.objects.create(
+            membro=membro,
+            livro=self.livro,
+            status="ATRASADO",
+            data_prevista_devolucao=timezone.localdate() - timedelta(days=1),
+        )
+
+        self.client.force_login(usuario)
+
+        resposta = self.client.get(
+            reverse(
+                'portal:detalhe_livro',
+                kwargs={'pk': self.livro.pk}
+            )
+        )
+
+        self.assertEqual(resposta.status_code, 200)
+        self.assertContains(
+            resposta,
+            "Você possui uma devolução pendente"
+        )
+        self.assertContains(
+            resposta,
+            "Solicitação indisponível"
+        )

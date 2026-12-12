@@ -49,16 +49,16 @@
         </label>
 
         <div class="acoes-filtros">
-    <button type="submit" class="botao-filtrar">
-        Filtrar
-    </button>
+            <button type="submit" class="botao-filtrar">
+                Filtrar
+            </button>
 
-    {% if busca or categoria_selecionada or somente_disponiveis %}
-        <a href="{% url 'portal:catalogo' %}" class="botao-limpar">
-            Limpar filtros
-        </a>
-    {% endif %}
-</div>
+            {% if busca or categoria_selecionada or somente_disponiveis %}
+                <a href="{% url 'portal:catalogo' %}" class="botao-limpar">
+                    Limpar filtros
+                </a>
+            {% endif %}
+        </div>
     </form>
 
     <div class="catalogo-grid">
@@ -78,7 +78,17 @@
                     </div>
                 {% endif %}
 
-                <h3 class="titulo">{{ livro.titulo }}</h3>
+                <span class="tag">
+                    {% if livro.categoria %}
+                        {{ livro.categoria.nome }}
+                    {% else %}
+                        Sem categoria
+                    {% endif %}
+                </span>
+
+                <h3 class="titulo">
+                    <a href="{{ livro.get_absolute_url }}">{{ livro.titulo }}</a>
+                </h3>
 
                 {% with autores=livro.autores.all %}
                     {% if autores %}
@@ -91,21 +101,13 @@
                 {% endwith %}
 
                 <div class="meta">
-                    <span class="tag">
-                        {% if livro.categoria %}
-                            {{ livro.categoria.nome }}
-                        {% else %}
-                            Sem categoria
-                        {% endif %}
-                    </span>
-
                     {% if livro.qtd_livre > 0 %}
                         <span class="selo selo--ok">
                             Disponível ({{ livro.qtd_livre }})
                         </span>
                     {% else %}
                         <span class="selo selo--off">
-                            Indisponível · {{ livro.reservas_na_fila }} na fila
+                            Indisponível{% if livro.reservas_na_fila > 0 %} · {{ livro.reservas_na_fila }} na fila{% endif %}
                         </span>
                     {% endif %}
                 </div>

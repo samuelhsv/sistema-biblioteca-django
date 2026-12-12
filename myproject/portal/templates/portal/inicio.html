@@ -5,24 +5,13 @@
 
 {% block content %}
 
-<section class="hero" aria-labelledby="hero-titulo">
+<section class="hero">
     <div class="container">
-        <span class="rotulo rotulo--claro">BIBLIOTECA FLUI</span>
-
-        <h1 id="hero-titulo">
-            Descubra um mundo de possibilidades através da leitura.
-        </h1>
-
-        <p>
-            Um espaço de compartilhamento, conhecimento e novas histórias.
-            Explore nosso acervo e encontre sua próxima leitura.
-        </p>
-
         <form class="busca" action="{% url 'portal:catalogo' %}" method="get">
             <input
                 type="search"
                 name="q"
-                placeholder="Buscar um livro..."
+                placeholder="Buscar por título, autor ou categoria..."
                 aria-label="Buscar livro"
             >
             <button type="submit">Buscar</button>
@@ -78,7 +67,7 @@
             <p>Conheça algumas das histórias disponíveis em nosso acervo.</p>
         </div>
 
-        <div class="grid-livros">
+        <div class="catalogo-grid">
             {% for livro in livros_recentes %}
                 <article class="livro-card">
 
@@ -95,7 +84,17 @@
                         </div>
                     {% endif %}
 
-                    <h3 class="titulo">{{ livro.titulo }}</h3>
+                    <span class="tag">
+                        {% if livro.categoria %}
+                            {{ livro.categoria.nome }}
+                        {% else %}
+                            Sem categoria
+                        {% endif %}
+                    </span>
+
+                    <h3 class="titulo">
+                        <a href="{{ livro.get_absolute_url }}">{{ livro.titulo }}</a>
+                    </h3>
 
                     {% with autores=livro.autores.all %}
                         {% if autores %}
@@ -106,22 +105,6 @@
                             </p>
                         {% endif %}
                     {% endwith %}
-
-                    <div class="meta">
-                        <span class="tag">{{ livro.categoria }}</span>
-
-                        {% if livro.qtd_disponivel > 0 %}
-                            <span class="selo selo--ok">
-                                {% if livro.qtd_disponivel == 1 %}
-                                    1 exemplar disponível
-                                {% else %}
-                                    {{ livro.qtd_disponivel }} exemplares disponíveis
-                                {% endif %}
-                            </span>
-                        {% else %}
-                            <span class="selo selo--off">Indisponível</span>
-                        {% endif %}
-                    </div>
 
                 </article>
             {% empty %}
@@ -176,7 +159,7 @@
                     aria-hidden="true">
                     <rect x="3" y="5" width="18" height="14" rx="2"/>
                     <path d="m3 7 9 6 9-6"/>
-                  </svg>
+                </svg>
                 <h3>Contato</h3>
                 <p>
                     E-mail:
