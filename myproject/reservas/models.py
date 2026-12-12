@@ -66,6 +66,11 @@ class Reserva(models.Model):
         editable=False,
     )
 
+    avisada_por_email = models.BooleanField(
+        default=False,
+        verbose_name="Avisado por e-mail?",
+    )
+
     history = HistoricalRecords()
 
     class Meta:
