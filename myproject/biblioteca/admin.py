@@ -296,7 +296,7 @@ class LivroAdmin(SimpleHistoryAdmin):
             obj.disponivel = False
 
         super().save_model(request, obj, form, change)
-        
+
     @admin.display(description="Capa")
     def image_preview(self, obj):
         if obj and obj.capa:
