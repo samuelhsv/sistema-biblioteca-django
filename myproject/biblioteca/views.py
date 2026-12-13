@@ -1,12 +1,8 @@
-
-from datetime import timedelta
-
-from django.conf import settings
-from django.contrib import messages
-from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import ObjectDoesNotExist, ValidationError
 from django.core.paginator import Paginator
-from django.db.models import Exists, OuterRef, Q
+from django.db.models import Exists, OuterRef
+from django.contrib import messages
+from django.contrib.auth.mixins import LoginRequiredMixin
 from django.shortcuts import render, redirect, get_object_or_404
 from django.utils import timezone
 from django.views import View
@@ -51,17 +47,14 @@ class MinhaContaView(LoginRequiredMixin, View):
             livro_na_fila=Exists(
                 Reserva.objects.filter(
                     livro_id=OuterRef("livro_id"),
-                    status="NA_FILA",
+                    status=Reserva.Status.NA_FILA,
                 )
             )
         ).order_by("data_prevista_devolucao")
 
         hoje = timezone.localdate()
 
-        possui_pendencia = membro.livros_emprestados.filter(
-            Q(status="ATRASADO")
-            | Q(status="EMPRESTADO", data_prevista_devolucao__lt=hoje)
-        ).exists()
+        possui_pendencia = membro.possui_pendencia()
 
         for emprestimo in emprestimos_ativos:
             diferenca = (
@@ -72,29 +65,10 @@ class MinhaContaView(LoginRequiredMixin, View):
             emprestimo.dias_atraso = max(-diferenca, 0)
             emprestimo.vence_hoje = diferenca == 0
 
-            if emprestimo.status != "EMPRESTADO":
-                pode = False
-                motivo = "Somente empréstimos ativos podem ser renovados."
-            elif possui_pendencia:
-                pode = False
-                motivo = "Você possui pendências e não pode renovar empréstimos."
-            elif emprestimo.livro_na_fila:
-                pode = False
-                motivo = "Este livro possui pessoas na fila de espera."
-            else:
-                limite = timezone.localtime(
-                    emprestimo.data_emprestimo
-                ).date() + timedelta(
-                    days=settings.BIBLIOTECA_LIMITE_TOTAL_DIAS
-                )
-
-                if emprestimo.data_prevista_devolucao >= limite:
-                    pode = False
-                    motivo = "Este empréstimo já atingiu o limite máximo de 30 dias."
-                else:
-                    pode = True
-                    motivo = ""
-
+            pode, motivo = emprestimo.pode_renovar(
+                possui_pendencia=possui_pendencia,
+                livro_na_fila=emprestimo.livro_na_fila,
+            )
             emprestimo.pode_renovacao = pode
             emprestimo.motivo_renovacao = motivo
 

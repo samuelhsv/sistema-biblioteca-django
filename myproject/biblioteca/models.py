@@ -347,17 +347,21 @@ class Emprestimo(models.Model):
             "PROFESSOR": 28,
         }.get(self.membro.tipo_membro, 7)
 
-    def pode_renovar(self):
+    def pode_renovar(self, *, possui_pendencia=None, livro_na_fila=None):
         if self.status != "EMPRESTADO":
             return False, "Somente empréstimos ativos podem ser renovados."
-    
-        if self.membro.possui_pendencia():
+
+        if possui_pendencia is None:
+            possui_pendencia = self.membro.possui_pendencia()
+        if possui_pendencia:
             return False, "Você possui pendências e não pode renovar empréstimos."
-    
-        if self.livro.reservas.filter(status="NA_FILA").exists():
+
+        if livro_na_fila is None:
+            livro_na_fila = self.livro.reservas.filter(status="NA_FILA").exists()
+        if livro_na_fila:
             return False, "Este livro possui pessoas na fila de espera."
-    
-        limite = timezone.localtime(self.data_emprestimo).date() + timedelta(
+
+        limite = timezone.localdate(self.data_emprestimo) + timedelta(
             days=settings.BIBLIOTECA_LIMITE_TOTAL_DIAS
         )
     
