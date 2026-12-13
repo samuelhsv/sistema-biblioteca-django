@@ -70,11 +70,10 @@ python manage.py collectstatic --noinput
 ```
 Depois: aba **Web** → botão **Reload**.
 
-Uma vez por semana, baixe a cópia mais recente de `backups/` para o repositório
-institucional de backups ou armazenamento criptografado fora do PythonAnywhere.
-Restrinja a cópia às pessoas responsáveis pela operação e confirme que o arquivo
-baixado abre e tem tamanho plausível. Não armazene backups em repositório Git,
-nem no mesmo servidor como única cópia.
+**Cópia semanal externa adiada**, conforme autorização de Samuel para esta
+entrega. O destino externo ainda precisa ser definido. Até essa definição, não
+há procedimento semanal externo configurado; a cópia local antes de cada deploy
+continua sendo feita conforme os passos acima.
 
 
 ## 5. Como verificar
@@ -156,8 +155,9 @@ se a conta oferecer tarefas agendadas, abra a aba **Tasks**, configure
 uma execução diária e use os caminhos absolutos do Python do ambiente
 virtual e do `manage.py` do ambiente correspondente.
 
-Sem tarefa agendada, execute o comando pelo console quando
-necessário. A abertura do início ou do catálogo do portal, e da lista
-de reservas no admin, também processa as reservas vencidas. No admin,
-a ação **Processar reservas vencidas agora** processa todas as reservas
-vencidas, independentemente dos itens selecionados.
+Se não houver tarefa agendada, uma pessoa responsável precisa executar o
+comando manualmente pelo console, conforme a frequência operacional definida
+pela equipe. Abrir páginas do início, do catálogo ou a lista de reservas no
+admin não processa reservas vencidas. No admin, a ação explícita
+**Processar reservas vencidas agora** processa todas as reservas vencidas,
+independentemente dos itens selecionados.
