@@ -8,13 +8,13 @@ asgiref==3.11.1
     # via
     #   -r requirements.in
     #   django
-django==6.0.6
+django==6.0.11
     # via
     #   -r requirements.in
     #   django-appconf
 django-appconf==1.2.0
     # via -r requirements.in
-pillow==12.2.0
+pillow==13.0.0
     # via -r requirements.in
 sqlparse==0.5.5
     # via

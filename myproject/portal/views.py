@@ -17,8 +17,6 @@ class CatalogoView(ListView):
     paginate_by = 12
 
     def get_queryset(self):
-        expirar_reservas_vencidas()
-
         qs = Livro.objects.select_related(
             'categoria'
         ).prefetch_related(
@@ -136,7 +134,6 @@ class DetalheLivroView(DetailView):
 
 
 def inicio(request):
-    expirar_reservas_vencidas()
     total_titulos = Livro.objects.count()
 
     total_disponiveis = Livro.objects.aggregate(

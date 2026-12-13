@@ -56,19 +56,24 @@ Depois: aba **Web** → botão **Reload**.
 Para recriar os dados de teste, veja [docs/FIXTURES.md](docs/FIXTURE.md).
 
 ## 4. Atualizar a produção
-(igual à seção 3, mas com `main`, e **backup antes do migrate**)
+(igual à seção 3, mas com `main`; faça o backup antes de atualizar código ou banco)
 ```bash
 cd ~/sistema-biblioteca-django
 source ~/.virtualenvs/.venv/bin/activate
+mkdir -p backups
+cp myproject/db.sqlite3 backups/db-$(date +%F-%H%M%S).sqlite3
 git pull origin main
 pip install -r requirements.txt
 cd myproject
-mkdir -p backups
-cp db.sqlite3 backups/db-$(date +%F).sqlite3
 python manage.py migrate
 python manage.py collectstatic --noinput
 ```
 Depois: aba **Web** → botão **Reload**.
+
+**Cópia semanal externa adiada**, conforme autorização de Samuel para esta
+entrega. O destino externo ainda precisa ser definido. Até essa definição, não
+há procedimento semanal externo configurado; a cópia local antes de cada deploy
+continua sendo feita conforme os passos acima.
 
 
 ## 5. Como verificar
@@ -94,7 +99,7 @@ Os comandos desta seção que usam `manage.py` ou `db.sqlite3` rodam dentro de `
    (dentro de `myproject/`, onde estão o `manage.py` e o `db.sqlite3`):
    - descubra o commit anterior: `git log --oneline -5`
    - volte o código: `git checkout <hash-do-commit-anterior>`
-   - restaure o banco: `cp backups/db-AAAA-MM-DD.sqlite3 db.sqlite3`
+   - restaure o banco: `cp ../backups/db-AAAA-MM-DD-HHMMSS.sqlite3 db.sqlite3`
    - clique em **Reload**
 4. **Depois que o problema for corrigido no repositório**, saia do estado
    "sem branch" antes de atualizar de novo:
@@ -150,8 +155,9 @@ se a conta oferecer tarefas agendadas, abra a aba **Tasks**, configure
 uma execução diária e use os caminhos absolutos do Python do ambiente
 virtual e do `manage.py` do ambiente correspondente.
 
-Sem tarefa agendada, execute o comando pelo console quando
-necessário. A abertura do início ou do catálogo do portal, e da lista
-de reservas no admin, também processa as reservas vencidas. No admin,
-a ação **Processar reservas vencidas agora** processa todas as reservas
-vencidas, independentemente dos itens selecionados.
+Se não houver tarefa agendada, uma pessoa responsável precisa executar o
+comando manualmente pelo console, conforme a frequência operacional definida
+pela equipe. Abrir páginas do início, do catálogo ou a lista de reservas no
+admin não processa reservas vencidas. No admin, a ação explícita
+**Processar reservas vencidas agora** processa todas as reservas vencidas,
+independentemente dos itens selecionados.

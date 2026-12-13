@@ -78,8 +78,6 @@ class ReservaAdmin(SimpleHistoryAdmin):
     )
 
     def changelist_view(self, request, extra_context=None):
-        if request.method == "GET" and self.has_view_or_change_permission(request):
-            expirar_reservas_vencidas()
         return super().changelist_view(request, extra_context)
 
     @admin.action(

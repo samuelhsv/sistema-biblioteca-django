@@ -265,7 +265,7 @@ class ReservaTests(TestCase):
         self.assertEqual(self.livro.qtd_disponivel, 3)
         self.assertEqual(self.livro.qtd_livre_para_reserva, 0)
 
-    def test_inicio_e_catalogo_processam_vencidas(self):
+    def test_inicio_e_catalogo_nao_alteram_reservas_vencidas(self):
         for rota in ("portal:inicio", "portal:catalogo"):
             with self.subTest(rota=rota):
                 reserva = self.criar_reserva(
@@ -276,9 +276,11 @@ class ReservaTests(TestCase):
                 self.assertEqual(self.client.get(reverse(rota)).status_code, 200)
 
                 reserva.refresh_from_db()
-                self.assertEqual(reserva.status, Reserva.Status.EXPIRADA)
+                self.assertEqual(
+                    reserva.status, Reserva.Status.AGUARDANDO_RETIRADA
+                )
 
-    def test_lista_e_acao_do_admin_processam_vencidas(self):
+    def test_lista_do_admin_e_get_nao_altera_reservas_e_acao_processa(self):
         admin = get_user_model().objects.create_superuser(
             username="admin-reservas", password="senha-de-teste",
         )
@@ -291,7 +293,7 @@ class ReservaTests(TestCase):
         pela_lista = self.criar_reserva(**vencida)
         self.assertEqual(self.client.get(url).status_code, 200)
         pela_lista.refresh_from_db()
-        self.assertEqual(pela_lista.status, Reserva.Status.EXPIRADA)
+        self.assertEqual(pela_lista.status, Reserva.Status.AGUARDANDO_RETIRADA)
 
         pela_acao = self.criar_reserva(**vencida)
         resposta = self.client.post(url, {
@@ -299,9 +301,10 @@ class ReservaTests(TestCase):
             "_selected_action": pela_lista.pk,
         }, follow=True)
 
-        self.assertContains(resposta, "Reservas expiradas: 1.")
-        pela_acao.refresh_from_db()
-        self.assertEqual(pela_acao.status, Reserva.Status.EXPIRADA)
+        self.assertContains(resposta, "Reservas expiradas: 2.")
+        for reserva in (pela_lista, pela_acao):
+            reserva.refresh_from_db()
+            self.assertEqual(reserva.status, Reserva.Status.EXPIRADA)
 
     def test_rotinas_diarias_atualiza_emprestimos_e_reservas(self):
         emprestimo = Emprestimo.objects.create(
