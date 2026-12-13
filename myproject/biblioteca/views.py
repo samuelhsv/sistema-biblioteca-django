@@ -1,10 +1,13 @@
 from django.core.exceptions import ObjectDoesNotExist, ValidationError
 from django.core.paginator import Paginator
+from django.db.models import Exists, OuterRef
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.shortcuts import render, redirect, get_object_or_404
 from django.utils import timezone
 from django.views import View
+
+from reservas.models import Reserva
 
 from .models import Emprestimo
 
@@ -40,9 +43,18 @@ class MinhaContaView(LoginRequiredMixin, View):
 
         emprestimos_ativos = membro.livros_emprestados.filter(
             status__in=["EMPRESTADO", "ATRASADO"]
-        ).select_related("livro").order_by("data_prevista_devolucao")
+        ).select_related("livro").annotate(
+            livro_na_fila=Exists(
+                Reserva.objects.filter(
+                    livro_id=OuterRef("livro_id"),
+                    status=Reserva.Status.NA_FILA,
+                )
+            )
+        ).order_by("data_prevista_devolucao")
 
         hoje = timezone.localdate()
+
+        possui_pendencia = membro.possui_pendencia()
 
         for emprestimo in emprestimos_ativos:
             diferenca = (
@@ -53,7 +65,10 @@ class MinhaContaView(LoginRequiredMixin, View):
             emprestimo.dias_atraso = max(-diferenca, 0)
             emprestimo.vence_hoje = diferenca == 0
 
-            pode, motivo = emprestimo.pode_renovar()
+            pode, motivo = emprestimo.pode_renovar(
+                possui_pendencia=possui_pendencia,
+                livro_na_fila=emprestimo.livro_na_fila,
+            )
             emprestimo.pode_renovacao = pode
             emprestimo.motivo_renovacao = motivo
 

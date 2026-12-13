@@ -6,6 +6,9 @@ from reservas.models import Reserva
 from datetime import timedelta
 from django.contrib.auth.models import User
 from django.utils import timezone
+from unittest.mock import patch
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 
 
 class PaginaInicialTest(TestCase):
@@ -240,6 +243,32 @@ class CatalogoTest(TestCase):
         resposta = self.client.get(reverse('portal:catalogo'))
 
         self.assertEqual(resposta.status_code, 200)
+
+    @patch('portal.views.expirar_reservas_vencidas')
+    def test_catalogo_mantem_mesmo_numero_de_consultas_com_5_ou_20_livros(self, mock_expirar):
+        categoria = Categoria.objects.create(nome='Tecnologia')
+
+        for i in range(5):
+            Livro.objects.create(
+                titulo=f'Livro {i + 1}',
+                categoria=categoria
+            )
+
+        with CaptureQueriesContext(connection) as consultas_5:
+            resposta_5 = self.client.get(reverse('portal:catalogo'))
+
+        self.assertEqual(resposta_5.status_code, 200)
+
+        for i in range(5, 20):
+            Livro.objects.create(
+                titulo=f'Livro {i + 1}',
+                categoria=categoria
+            )
+
+        with self.assertNumQueries(len(consultas_5)):
+            resposta_20 = self.client.get(reverse('portal:catalogo'))
+
+        self.assertEqual(resposta_20.status_code, 200)
 
 
 class DetalheLivroTest(TestCase):
