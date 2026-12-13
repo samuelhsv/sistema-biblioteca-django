@@ -1,21 +1,15 @@
 # Manual do bibliotecário
 
-Este manual explica as tarefas de circulação e inventário feitas pelo painel
-administrativo da Biblioteca FLUI.
+Este manual explica as tarefas de circulação e inventário feitas pelo painel administrativo da Biblioteca FLUI.
 
 ## Acessar o painel
 
 1. Para o trabalho normal, abra o painel de produção:
    `https://bibliotecaflui.pythonanywhere.com/admin/`.
 2. Use o painel de homologação
-   (`https://fluihomolog.pythonanywhere.com/admin/`) somente para testes e
-   treinamento com dados fictícios.
-3. Entre com sua própria conta autorizada do grupo **Bibliotecário**. A equipe
-   mantém a referência de acesso à produção no gerenciador de senhas, em
-   **Projeto Biblioteca / 03 - Produção**. Não copie a senha para este manual,
-   não a compartilhe e não use uma conta superusuária para tarefas de rotina.
-4. No painel, use as seções **Biblioteca Comunitária FLUI**, **Reservas** e
-   **Inventário**. As opções disponíveis dependem das permissões da sua conta.
+   (`https://fluihomolog.pythonanywhere.com/admin/`) somente para testes e treinamento com dados fictícios.
+3. Entre com sua própria conta autorizada do grupo **Bibliotecário**. A equipe mantém a referência de acesso à produção no gerenciador de senhas. Não compartilhe a senha e não use uma conta superusuária para tarefas de rotina.
+4. No painel, use as seções **Biblioteca Comunitária FLUI**, **Reservas** e **Inventário**. As opções disponíveis dependem das permissões da sua conta.
 
 ## Consultar livros e membros
 
