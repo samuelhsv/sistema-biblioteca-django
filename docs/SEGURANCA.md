@@ -7,28 +7,32 @@ acesso ao PythonAnywhere e deve ser registrada abaixo antes da entrega.
 
 | Item | Resultado | Evidência / ação necessária |
 |---|---|---|
-| `manage.py check --deploy` em homologação | Check local sem erros; HML pendente | Com `DEBUG=False` e chave fictícia local, o check não apontou erros e exibiu apenas `security.W005` (HSTS para subdomínios) e `security.W021` (preload). Esses avisos ficam intencionais até confirmar o escopo DNS/HTTPS e decidir explicitamente por preload. Executar também com o `.env` real de HML. |
-| Isolamento entre membros | Implementado e coberto por testes | Renovação e cancelamento já filtram pelo membro autenticado; `test_seg02.py` cobre tentativas cruzadas, conta e acesso ao admin. |
+| `manage.py check --deploy` em homologação | Branch SEG-02 verificada; dois avisos HSTS | HML está na branch `codex/seg-02-revisao-seguranca`, commit `bbb3f2a`. Com o `.env` de HML carregado, o check não apontou erros. Restaram `security.W005` (HSTS para subdomínios) e `security.W021` (preload). Force HTTPS está ligado no PythonAnywhere; após Reload da branch, o site abriu por HTTPS e a conta B autenticou normalmente. Não ativar subdomínios/preload sem confirmar o escopo de todos os subdomínios e a política de preload. |
+| Isolamento entre membros | Testes automatizados aprovados; visibilidade HML aprovada | Renovação e cancelamento filtram pelo membro autenticado; testes automatizados cobrem tentativas cruzadas. Em HML, `seg02_membro_a` foi negado em `/admin/` e Minha conta não mostrou a reserva de “Teste de homologação” criada por `seg02_membro_b`. No catálogo, A viu apenas o estoque agregado, sem a identidade de B. B liberou a reserva; A voltou a ver o exemplar disponível. A rota de detalhes voltou a funcionar após atualizar `develop`. |
 | POST com CSRF e GET sem escrita | Revisado no código | Todos os formulários POST encontrados incluem `{% csrf_token %}`. Processamento de reservas vencidas saiu das páginas GET do portal e da lista do admin; ocorre pela rotina/ação explícita. Testes cobrem o GET e POST sem token. |
-| Admin / grupo Bibliotecário | Grupo configurável | `python manage.py configurar_grupo_bibliotecario` concede somente visualizar, adicionar e alterar livros, autores, categorias, cursos, membros, empréstimos, reservas e inventário; não concede exclusão, usuários, grupos nem superusuário. Atribua `is_staff` e o grupo apenas às pessoas autorizadas. |
-| Senhas | Configuração ativa | Validadores nativos de similaridade, tamanho mínimo, senha comum e numérica em `settings.py`; teste confirma armazenamento com hash verificável. No HML, inspecionar somente o prefixo PBKDF2/Argon2, nunca a senha. |
-| Segredos no histórico Git | Não verificável nesta cópia | O ZIP disponibilizado não inclui `.git`; histórico não foi auditado. Executar busca de segredos no histórico completo antes da entrega. `.env` está no `.gitignore`; nunca versionar credenciais. Se houver vazamento, rotacionar o segredo afetado e invalidar sessões/chaves derivadas. |
-| Backups | Procedimento documentado | Deploy de produção copia SQLite antes de atualizar. Baixar cópia semanal para armazenamento institucional fora do servidor; validar restauração periodicamente. Homologação usa dados descartáveis. |
-| LGPD / acesso ao admin | Ação operacional pendente | Manter apenas nome, identificadores e contato necessários ao empréstimo. Não copiar dados reais para HML. Registrar no inventário operacional os nomes das contas com `is_staff`, função, responsável e data da última revisão. |
-| Dependências / Dependabot | Configurado | Django atualizado para a versão de correção `6.0.11` e `.github/dependabot.yml` solicita atualizações semanais de Python e GitHub Actions. Ativar também **Dependabot alerts** e **Dependabot security updates** em Settings → Security → Code security and analysis. |
+| Admin / grupo Bibliotecário | Grupo e acesso limitado verificados em HML | `python manage.py configurar_grupo_bibliotecario` concedeu 27 permissões de visualizar/adicionar/alterar aos modelos operacionais, sem exclusão, usuários, grupos ou superusuário. A conta admin de teste é superusuária; `seg02_membro_a`, sem staff/superuser, recebeu acesso negado em `/admin/`. A conta separada `seg02_bibliotecario` foi marcada como staff, permaneceu sem superusuário, recebeu o grupo Bibliotecário e entrou no admin. Na conferência visual, Usuários e Grupos não aparecem no painel dessa conta. |
+| Senhas | Configuração ativa; hash confirmado em HML | Validadores nativos de similaridade, tamanho mínimo, senha comum e numérica em `settings.py`; teste automatizado confirma armazenamento com hash verificável. Em HML, `seg02_bibliotecario` está armazenado com `pbkdf2_sha256`. Nenhuma senha ou hash completo foi copiado para o relatório. |
+| Segredos no histórico Git | Chaves de HML e produção rotacionadas | A varredura local dos objetos históricos encontrou uma `SECRET_KEY` Django fixa em versões antigas de `settings.py`; não é possível confirmar se foi usada em produção. A documentação identifica `bibliotecaflui.pythonanywhere.com` na conta `bibliotecaflui`; o painel informa que o site expirou (0 visitas este mês; 49 no anterior). As chaves de HML e produção foram trocadas separadamente por `get_random_secret_key()`; a verificação de produção confirmou que o Django lê a chave do `.env`. O site de produção permaneceu expirado, sem Reload. A troca invalida sessões antigas. `.env` está no `.gitignore`; `myproject/.env.example` contém um placeholder, sem chave utilizável. |
+| Backups | Exceção aprovada por Samuel para esta entrega | Conforme informado pela responsável pela issue, Samuel autorizou deixar a configuração/verificação de backups fora desta entrega. A inspeção não encontrou `~/sistema-biblioteca-django/backups/`; portanto, não se afirma que existam cópias ou restauração testada. |
+| LGPD / acesso ao admin | HML confirmado com dados fictícios; inventário de acesso registrado | A responsável confirmou que os registros de HML são fictícios; o sistema ainda está em desenvolvimento e sem uso operacional por leitores. Em 2026-12-13: `Lilianbrum` é da equipe de desenvolvimento e está ativa como superusuária; `fluihomolog` é a conta administrativa de HML e está ativa como superusuária; `seg02_bibliotecario` foi criada pela responsável para teste, está ativa como staff sem superusuário e pertence ao grupo Bibliotecário. |
+| Dependências / Dependabot | Levantamento executado; alertas ativados pelo administrador | Em HML, o comando listou `asgiref` 3.11.1→3.13.0, Django 6.0.11→6.1.4, Pillow 12.2.0→13.0.0, pip 24.3.1→26.3.1 e sqlparse 0.5.5→0.6.1. Django 6.0.11 é o patch mais recente da série 6.0; 6.1.4 é outra série e requer atualização planejada e testes de compatibilidade. `.github/dependabot.yml` solicita atualizações semanais de Python e GitHub Actions. Samuel confirmou a ativação de **Dependabot alerts** e **Dependabot security updates** em Settings → Security → Code security and analysis. |
 
 ## Checklist de entrega em homologação
 
-- [ ] Atualizar HML e conferir o SHA/branch implantado.
-- [ ] Rodar `python manage.py check --deploy`; corrigir todos os avisos aplicáveis e colar a saída final no registro de entrega.
-- [ ] Com duas contas de membro de teste, tentar IDs cruzados de renovação, cancelamento e conta; esperar 404/403 e confirmar que os dados não mudaram.
-- [ ] Conferir `/admin/`: conta comum é redirecionada/negada; bibliotecário acessa somente módulos e ações previstos.
-- [ ] Confirmar HTTPS, cookies `Secure` e ausência de redirecionamento em loop no domínio PythonAnywhere. O deploy também deve forçar HTTPS no painel da hospedagem.
-- [ ] Confirmar hash de senha no banco de HML sem copiar senha ou hash completo para o relatório.
-- [ ] Conferir que HML usa somente fixtures/dados fictícios.
-- [ ] Registrar nomes das contas administrativas autorizadas no inventário operacional protegido.
-- [ ] Confirmar backup pré-deploy e cópia semanal externa; testar restauração em cópia isolada.
-- [ ] Ativar alertas de segurança e atualizações do Dependabot no GitHub.
+- [x] Atualizar HML e conferir o SHA/branch implantado (`codex/seg-02-revisao-seguranca`, `bbb3f2a`).
+- [x] Rodar `python manage.py check --deploy` em HML; nenhum erro, dois avisos HSTS (`W005` e `W021`) registrados. Decidir sobre subdomínios/preload somente após confirmar o escopo do domínio.
+- [x] Confirmar isolamento entre membros: testes automatizados verificam que A não renova nem cancela registros de B (404, sem alteração) e não vê dados de B na conta; a separação também foi observada em HML.
+- [x] Conferir `/admin/`: conta comum é negada; bibliotecário entra e não vê Usuários/Grupos.
+- [x] Confirmar HTTPS, cookies `Secure` e ausência de redirecionamento em loop em HML. `SESSION_COOKIE_SECURE`, `CSRF_COOKIE_SECURE` e `SECURE_SSL_REDIRECT` retornaram `True`; Force HTTPS está ligado no PythonAnywhere e o site abriu sem loop.
+- [x] Confirmar hash de senha no banco de HML sem copiar senha ou hash completo para o relatório (`pbkdf2_sha256`).
+- [x] Confirmar que HML usa somente dados fictícios (confirmado pela responsável).
+- [x] Listar as contas administrativas de HML e suas permissões (ver resultado registrado acima).
+- [x] Confirmar função das contas administrativas de HML: desenvolvimento (`Lilianbrum`), administração da HML (`fluihomolog`) e conta temporária de teste (`seg02_bibliotecario`).
+- [x] Backups fora do escopo desta entrega por autorização de Samuel (exceção registrada; rotina não verificada).
+- [x] Administrador do repositório ativou Dependabot alerts e security updates (confirmação de Samuel).
+- [x] Rotacionar a `SECRET_KEY` de HML e produção após a possível exposição histórica.
+- [x] Confirmar que `myproject/.env.example` contém somente placeholder.
+- [x] Executar `python -m pip list --outdated` em HML e registrar o resultado; upgrades de série principal ficam sujeitos a revisão e testes.
 
 ## Comandos
 
