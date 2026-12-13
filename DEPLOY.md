@@ -99,7 +99,7 @@ Os comandos desta seção que usam `manage.py` ou `db.sqlite3` rodam dentro de `
    (dentro de `myproject/`, onde estão o `manage.py` e o `db.sqlite3`):
    - descubra o commit anterior: `git log --oneline -5`
    - volte o código: `git checkout <hash-do-commit-anterior>`
-   - restaure o banco: `cp backups/db-AAAA-MM-DD.sqlite3 db.sqlite3`
+   - restaure o banco: `cp ../backups/db-AAAA-MM-DD-HHMMSS.sqlite3 db.sqlite3`
    - clique em **Reload**
 4. **Depois que o problema for corrigido no repositório**, saia do estado
    "sem branch" antes de atualizar de novo:
