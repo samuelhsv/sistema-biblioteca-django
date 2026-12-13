@@ -6,7 +6,7 @@ from django.db.models.functions import Greatest, Concat
 
 from biblioteca.models import Livro, Categoria, Autor
 from biblioteca.utils import obter_membro
-from reservas.services import situacao_reserva, Situacao
+from reservas.services import expirar_reservas_vencidas, situacao_reserva, Situacao
 from reservas.models import Reserva
 
 
