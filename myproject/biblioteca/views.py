@@ -1,15 +1,14 @@
 from django.core.exceptions import ObjectDoesNotExist, ValidationError
+from django.core.paginator import Paginator
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.http import Http404, HttpResponseBadRequest
 from django.shortcuts import render, redirect, get_object_or_404
-from django.views import View
-from django.core.paginator import Paginator
 from django.utils import timezone
-
-from reservas.services import responder_reserva
+from django.views import View
 
 from .models import Emprestimo
+from reservas.services import responder_reserva
 
 
 def inicio(request):
@@ -26,30 +25,6 @@ def inicio(request):
         "biblioteca/inicio.html",
         {"membro": membro},
     )
-
-
-class RenovarEmprestimoView(LoginRequiredMixin, View):
-
-    def post(self, request, pk):
-        try:
-            membro = request.user.membro
-        except ObjectDoesNotExist:
-            messages.error(request, "Você não possui cadastro de membro.")
-            return redirect("inicio")
-
-        emprestimo = get_object_or_404(
-            Emprestimo,
-            pk=pk,
-            membro=membro,
-        )
-
-        try:
-            emprestimo.renovar()
-            messages.success(request, "Empréstimo renovado com sucesso!")
-        except ValidationError as erro:
-            messages.error(request, " ".join(erro.messages))
-
-        return redirect("minha_conta")
 
 
 class MinhaContaView(LoginRequiredMixin, View):
@@ -79,7 +54,10 @@ class MinhaContaView(LoginRequiredMixin, View):
             emprestimo.dias_restantes = max(diferenca, 0)
             emprestimo.dias_atraso = max(-diferenca, 0)
             emprestimo.vence_hoje = diferenca == 0
-            emprestimo.pode_renovacao, emprestimo.motivo_renovacao = emprestimo.pode_renovar()
+
+            pode, motivo = emprestimo.pode_renovar()
+            emprestimo.pode_renovacao = pode
+            emprestimo.motivo_renovacao = motivo
 
         reservas = membro.reservas.select_related(
             "livro"
@@ -103,6 +81,30 @@ class MinhaContaView(LoginRequiredMixin, View):
                 "historico": historico_paginado,
             },
         )
+
+
+class RenovarEmprestimoView(LoginRequiredMixin, View):
+
+    def post(self, request, pk):
+        try:
+            membro = request.user.membro
+        except ObjectDoesNotExist:
+            messages.error(request, "Você não possui cadastro de membro.")
+            return redirect("inicio")
+
+        emprestimo = get_object_or_404(
+            Emprestimo,
+            pk=pk,
+            membro=membro,
+        )
+
+        try:
+            emprestimo.renovar()
+            messages.success(request, "Empréstimo renovado com sucesso!")
+        except ValidationError as erro:
+            messages.error(request, " ".join(erro.messages))
+
+        return redirect("minha_conta")
 
 
 class ResponderReservaView(LoginRequiredMixin, View):

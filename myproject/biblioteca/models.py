@@ -349,23 +349,23 @@ class Emprestimo(models.Model):
     def pode_renovar(self):
         if self.status != "EMPRESTADO":
             return False, "Somente empréstimos ativos podem ser renovados."
-
+    
         if self.membro.possui_pendencia():
             return False, "Você possui pendências e não pode renovar empréstimos."
-
+    
         if self.livro.reservas.filter(status="NA_FILA").exists():
             return False, "Este livro possui pessoas na fila de espera."
-
-        limite = timezone.localdate(self.data_emprestimo) + timedelta(
+    
+        limite = timezone.localtime(self.data_emprestimo).date() + timedelta(
             days=settings.BIBLIOTECA_LIMITE_TOTAL_DIAS
         )
-
+    
         if self.data_prevista_devolucao >= limite:
             return False, "Este empréstimo já atingiu o limite máximo de 30 dias."
-
+    
         return True, ""
-
-
+    
+    
     def renovar(self):
         banco = router.db_for_write(type(self), instance=self)
         with transaction.atomic(using=banco):
