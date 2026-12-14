@@ -1,0 +1,8 @@
+{% extends "biblioteca/base.html" %}
+
+{% block content %}
+<main class="mx-auto" style="max-width: 640px">
+    <h1>Reserva confirmada!</h1>
+    <p>Retire <strong>{{ reserva.livro.titulo }}</strong> até {{ reserva.expira_em|date:"d/m \à\s H:i" }} no IFMG — Campus Ibirité, Sala 407 ou T07, de segunda a sexta-feira, das 9h às 18h.</p>
+</main>
+{% endblock %}

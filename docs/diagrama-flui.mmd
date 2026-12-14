@@ -1,0 +1,13 @@
+erDiagram
+    CATEGORIA |o--o{ LIVRO : classifica
+    LIVRO ||--o{ LIVRO_AUTOR : tem
+    AUTOR ||--o{ LIVRO_AUTOR : assina
+    CURSO |o--o{ MEMBRO : vincula
+    USUARIO |o--o| MEMBRO : autentica
+    MEMBRO ||--o{ EMPRESTIMO : realiza
+    LIVRO ||--o{ EMPRESTIMO : integra
+    MEMBRO ||--o{ RESERVA : solicita
+    LIVRO ||--o{ RESERVA : recebe
+    USUARIO ||--o{ CONFERENCIA : conduz
+    CONFERENCIA ||--o{ ITEM_CONFERENCIA : contem
+    LIVRO ||--o{ ITEM_CONFERENCIA : e_conferido

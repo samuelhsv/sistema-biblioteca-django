@@ -1,0 +1,178 @@
+{% extends "biblioteca/base.html" %}
+
+{% block content %}
+    <h1>Minha conta</h1>
+
+    <p>Olá, {{ membro.nome_completo }}!</p>
+
+    {% if membro.possui_pendencia %}
+        <div class="alert alert-danger">
+            <strong>Atenção!</strong>
+            Você possui uma devolução pendente.
+            Regularize sua situação para voltar a realizar empréstimos
+            e retirar reservas.
+        </div>
+    {% endif %}
+
+    <hr>
+
+<h2>Meus empréstimos ativos</h2>
+
+{% if emprestimos_ativos %}
+    {% for emprestimo in emprestimos_ativos %}
+        <div>
+            <h3>{{ emprestimo.livro.titulo }}</h3>
+
+            <p>
+                Data do empréstimo:
+                {{ emprestimo.data_emprestimo|date:"d/m/Y" }}
+            </p>
+
+            <p>
+                Data prevista para devolução:
+                {{ emprestimo.data_prevista_devolucao|date:"d/m/Y" }}
+            </p>
+
+            {% if emprestimo.dias_atraso > 0 %}
+                <span style="color: red; font-weight: bold;">
+                    Em atraso há {{ emprestimo.dias_atraso }} dia(s)!
+                </span>
+            {% elif emprestimo.vence_hoje %}
+                <span style="color: orange; font-weight: bold;">
+                    Devolução prevista para hoje!
+                </span>
+            {% else %}
+                <span style="color: green;">
+                    Restam {{ emprestimo.dias_restantes }} dia(s) para devolver.
+                </span>
+            {% endif %}
+
+            {% if emprestimo.pode_renovacao %}
+                <form method="post" action="{% url 'renovar_emprestimo' emprestimo.id %}">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-primary">
+                        Renovar empréstimo
+                    </button>
+                </form>
+            {% else %}
+                <p>
+                    <small>{{ emprestimo.motivo_renovacao }}</small>
+                </p>
+            {% endif %}
+        </div>
+
+        <hr>
+    {% endfor %}
+{% else %}
+    <p>Você não possui empréstimos ativos.</p>
+{% endif %}
+<hr>
+
+<h2>Minhas reservas</h2>
+
+{% if reservas %}
+    {% for reserva in reservas %}
+        <div>
+            <h3>{{ reserva.livro.titulo }}</h3>
+
+            <p>
+                Situação: {{ reserva.get_status_display }}
+            </p>
+
+            {% if reserva.status == "NA_FILA" %}
+                <p>
+                    Posição na fila: {{ reserva.posicao_na_fila }}
+                </p>
+            {% endif %}
+
+            {% if reserva.status == "NA_FILA" %}
+                <form method="post" action="{% url 'reservas:cancelar' reserva.id %}">
+                    {% csrf_token %}
+                    <button type="submit">
+                        Cancelar reserva
+                    </button>
+                </form>
+            {% endif %}
+
+            {% if reserva.status == "AGUARDANDO" %}
+                <p>
+                    Prazo para retirada:
+                    {% if reserva.expira_em %}
+                        {{ reserva.expira_em|date:"d/m/Y H:i" }}
+                    {% else %}
+                        Não informado
+                    {% endif %}
+                </p>
+
+                {% if reserva.esta_vencida %}
+                    <p style="color: red;">
+                        Prazo de retirada vencido!
+                    </p>
+                {% elif reserva.expira_em %}
+                    <form method="post" action="{% url 'reservas:responder' reserva.token %}">
+                        {% csrf_token %}
+                        {% if not reserva.aceita_em %}
+                            <button type="submit" name="escolha" value="aceitar">
+                                Confirmar retirada
+                            </button>
+                        {% endif %}
+                        <button type="submit" name="escolha" value="recusar">
+                            Liberar reserva
+                        </button>
+                    </form>
+                {% endif %}
+            {% endif %}
+        </div>
+
+        <hr>
+    {% endfor %}
+{% else %}
+    <p>Você não possui reservas.</p>
+{% endif %}
+
+<h2>Histórico de empréstimos</h2>
+
+{% if historico %}
+    {% for emprestimo in historico %}
+        <div>
+            <h3>{{ emprestimo.livro.titulo }}</h3>
+
+            <p>
+                Data do empréstimo:
+                {{ emprestimo.data_emprestimo|date:"d/m/Y" }}
+            </p>
+
+            <p>
+                Data da devolução:
+                {{ emprestimo.data_devolucao|date:"d/m/Y" }}
+            </p>
+
+            <p>Status: Devolvido</p>
+        </div>
+
+        <hr>
+    {% endfor %}
+
+    <div>
+        {% if historico.has_previous %}
+            <a href="?pagina={{ historico.previous_page_number }}">
+                Página anterior
+            </a>
+        {% endif %}
+
+        <span>
+            Página {{ historico.number }} de {{ historico.paginator.num_pages }}
+        </span>
+
+        {% if historico.has_next %}
+            <a href="?pagina={{ historico.next_page_number }}">
+                Próxima página
+            </a>
+        {% endif %}
+    </div>
+
+{% else %}
+    <p>Você ainda não possui empréstimos devolvidos.</p>
+{% endif %}
+
+{% endblock %}

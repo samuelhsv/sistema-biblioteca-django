@@ -1,0 +1,155 @@
+
+{% extends 'base.html' %}
+
+{% block title %}Catálogo | Biblioteca FLUI{% endblock %}
+
+{% block content %}
+
+<section class="catalogo">
+    <h2>Catálogo de livros</h2>
+
+    <form method="GET" class="busca-livros">
+        <div class="campo-busca">
+            <label for="busca-livro">Buscar</label>
+            <input
+                type="text"
+                id="busca-livro"
+                name="q"
+                placeholder="Buscar livro ou autor..."
+                value="{{ busca }}"
+            >
+        </div>
+
+        <div class="campo-categoria">
+            <label for="filtro-categoria">Categoria</label>
+            <div class="select-wrapper">
+                <select name="categoria" id="filtro-categoria">
+                    <option value="">Todas as categorias</option>
+
+                    {% for categoria in categorias %}
+                        <option
+                            value="{{ categoria.id }}"
+                            {% if categoria_selecionada == categoria.id|stringformat:"s" %}selected{% endif %}
+                        >
+                            {{ categoria.nome }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+
+        <label class="filtro-disponiveis">
+            <input
+                type="checkbox"
+                name="disponiveis"
+                value="1"
+                {% if somente_disponiveis %}checked{% endif %}
+            >
+            Somente disponíveis
+        </label>
+
+        <div class="acoes-filtros">
+            <button type="submit" class="botao-filtrar">
+                Filtrar
+            </button>
+
+            {% if busca or categoria_selecionada or somente_disponiveis %}
+                <a href="{% url 'portal:catalogo' %}" class="botao-limpar">
+                    Limpar filtros
+                </a>
+            {% endif %}
+        </div>
+    </form>
+
+    <div class="catalogo-grid">
+        {% for livro in livros %}
+            <article class="livro-card">
+
+                {% if livro.capa %}
+                    <img
+                        src="{{ livro.capa.url }}"
+                        alt="Capa do livro {{ livro.titulo }}"
+                        class="livro-capa"
+                        loading="lazy"
+                    >
+                {% else %}
+                    <div class="livro-sem-capa">
+                        Sem capa disponível
+                    </div>
+                {% endif %}
+
+                <span class="tag">
+                    {% if livro.categoria %}
+                        {{ livro.categoria.nome }}
+                    {% else %}
+                        Sem categoria
+                    {% endif %}
+                </span>
+
+                <h3 class="titulo">
+                    <a href="{{ livro.get_absolute_url }}">{{ livro.titulo }}</a>
+                </h3>
+
+                {% with autores=livro.autores.all %}
+                    {% if autores %}
+                        <p class="autor">
+                            {% for autor in autores %}
+                                {{ autor }}{% if not forloop.last %}, {% endif %}
+                            {% endfor %}
+                        </p>
+                    {% endif %}
+                {% endwith %}
+
+                <div class="meta">
+                    {% if livro.qtd_livre > 0 %}
+                        <span class="selo selo--ok">
+                            Disponível ({{ livro.qtd_livre }})
+                        </span>
+                    {% else %}
+                        <span class="selo selo--off">
+                            Indisponível{% if livro.reservas_na_fila > 0 %} · {{ livro.reservas_na_fila }} na fila{% endif %}
+                        </span>
+                    {% endif %}
+                </div>
+
+            </article>
+        {% empty %}
+            <div class="catalogo-vazio">
+                <h3>Nenhum livro encontrado para essa busca</h3>
+
+                {% if somente_disponiveis %}
+                    <p>
+                        Tente outro termo ou desmarque “Somente disponíveis”.
+                    </p>
+                {% else %}
+                    <p>
+                        Tente outro termo.
+                    </p>
+                {% endif %}
+            </div>
+        {% endfor %}
+    </div>
+
+    {% if is_paginated %}
+        <nav class="paginacao">
+            {% if page_obj.has_previous %}
+                <a href="{% querystring page=page_obj.previous_page_number %}">
+                    Anterior
+                </a>
+            {% endif %}
+
+            <span>
+                Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}
+            </span>
+
+            {% if page_obj.has_next %}
+                <a href="{% querystring page=page_obj.next_page_number %}">
+                    Próxima
+                </a>
+            {% endif %}
+        </nav>
+    {% endif %}
+
+</section>
+
+{% endblock %}
