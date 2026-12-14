@@ -313,9 +313,9 @@ O resultado da revisão de segurança final ficará em `docs/SEGURANCA.md`.
 | [`docs/ROTEIRO_HOMOLOGACAO.md`](docs/ROTEIRO_HOMOLOGACAO.md) | Checklist de testes em homologação |
 | [`docs/FIXTURE.md`](docs/FIXTURE.md) | Dados de exemplo para homologação e desenvolvimento local |
 | [`docs/TESTES_EMAIL.md`](docs/TESTES_EMAIL.md) | Como testar o envio de emails |
-| `docs/SEGURANCA.md` | Revisão de segurança *(a criar)* |
-| `docs/MANUAL_USUARIO.md` | Como usar o portal *(a criar)* |
-| `docs/MANUAL_BIBLIOTECARIO.md` | Empréstimo, devolução, renovação, retirada e inventário no admin *(a criar)* |
+| [`docs/SEGURANCA.md`](docs/SEGURANCA.md) | Revisão de segurança |
+| [`docs/MANUAL_USUARIO.md`](docs/MANUAL_USUARIO.md) | Como usar o portal |
+| [`docs/MANUAL_BIBLIOTECARIO.md`](docs/MANUAL_BIBLIOTECARIO.md) | Empréstimo, devolução, renovação, retirada e inventário no admin |
 
 ---
 
