@@ -2,6 +2,7 @@ from django.urls import path
 from . import views
 
 urlpatterns = [
+    path('reservas/<int:pk>/responder/', views.ResponderReservaView.as_view(), name='responder_reserva'),
     path('', views.inicio, name='inicio'),
     path(
         'minha-conta/',

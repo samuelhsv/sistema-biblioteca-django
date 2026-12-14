@@ -203,7 +203,7 @@ class Membro(models.Model):
         """
         self._normalizar_dados()
         super().clean_fields(exclude=exclude)
-        
+
 
     def clean(self):
         """Valida as regras dos perfis e a duplicidade de e-mail."""
@@ -283,7 +283,6 @@ class Membro(models.Model):
 
     def emprestimos_pendentes(self):
         hoje = timezone.localdate()
-
         return self.livros_emprestados.filter(
             models.Q(status="ATRASADO")
             | models.Q(
@@ -372,26 +371,22 @@ class Emprestimo(models.Model):
     
     
     def renovar(self):
-        pode, motivo = self.pode_renovar()
-    
-        if not pode:
-            raise ValidationError(motivo)
-    
-        limite = timezone.localtime(self.data_emprestimo).date() + timedelta(
-            days=settings.BIBLIOTECA_LIMITE_TOTAL_DIAS
-        )
-    
-        nova_data = min(
-            self.data_prevista_devolucao + timedelta(days=self.prazo_do_perfil()),
-            limite,
-        )
-    
-        self.data_prevista_devolucao = nova_data
-        self.qtd_renovacoes += 1
-    
-        self.save(
-            update_fields=["data_prevista_devolucao", "qtd_renovacoes"]
-        )
+        banco = router.db_for_write(type(self), instance=self)
+        with transaction.atomic(using=banco):
+            atual = type(self).objects.using(banco).select_for_update().get(pk=self.pk)
+            pode, motivo = atual.pode_renovar()
+            if not pode:
+                raise ValidationError(motivo)
+
+            limite = timezone.localdate(atual.data_emprestimo) + timedelta(
+                days=settings.BIBLIOTECA_LIMITE_TOTAL_DIAS
+            )
+            self.data_prevista_devolucao = min(
+                atual.data_prevista_devolucao + timedelta(days=atual.prazo_do_perfil()),
+                limite,
+            )
+            self.qtd_renovacoes = atual.qtd_renovacoes + 1
+            self.save(using=banco, update_fields=["data_prevista_devolucao", "qtd_renovacoes"])
 
     history = HistoricalRecords()
 
@@ -464,7 +459,6 @@ class Emprestimo(models.Model):
                         raise ValidationError(
                             {"livro": "Todos os exemplares disponíveis estão reservados para a fila."}
                         )
-                        
                     livro.qtd_disponivel -= 1
                 else:
                     livro.qtd_disponivel = min(
@@ -483,12 +477,10 @@ class Emprestimo(models.Model):
                 using=banco,
                 update_fields=update_fields,
             )
-
             if repor:
-                # Import local para evitar ciclo entre biblioteca e reservas.
                 from reservas.services import promover_fila
 
-                promover_fila(livro)
+                promover_fila(livro, timezone.now(), 1)
 
     class Meta:
         verbose_name = "Empréstimo"
@@ -503,4 +495,3 @@ class Emprestimo(models.Model):
             f"{self.livro.titulo} emprestado para "
             f"{self.membro.nome_completo} ({self.status})"
         )
-

@@ -86,9 +86,9 @@ def cancelar_reserva(request, pk):
     except ValidationError as erro:
         messages.error(request, " ".join(erro.messages))
     else:
-        messages.success(request, "Reserva cancelada com sucesso.")
-
+        messages.success(request, "Reserva cancelada.")
     return redirect(_destino(request, padrao="minha_conta"))
+
 
 @require_http_methods(["GET", "POST"])
 def responder_reserva(request, token):

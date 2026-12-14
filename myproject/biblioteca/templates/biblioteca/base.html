@@ -41,6 +41,9 @@
 
     <!-- Conteúdo Dinâmico das Páginas -->
     <div class="container">
+        {% for message in messages %}
+            <p role="status">{{ message }}</p>
+        {% endfor %}
         {% block content %}
         {% endblock %}
     </div>

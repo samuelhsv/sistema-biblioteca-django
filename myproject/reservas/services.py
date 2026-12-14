@@ -16,9 +16,6 @@ from biblioteca.models import Livro
 from biblioteca.utils import enviar_email
 from .models import Reserva
 
-from collections import Counter
-
-
 logger = logging.getLogger(__name__)
 
 PRAZO_RETIRADA = timedelta(hours=24)
@@ -258,25 +255,49 @@ def promover_fila(livro, agora=None, vagas_liberadas=None):
 def expirar_reservas_vencidas():
     """Encerra as reservas vencidas e libera seus lugares na fila."""
     agora = now()
-    vencidas = (
-        Reserva.objects.select_for_update()
-        .filter(status=Reserva.Status.AGUARDANDO_RETIRADA, expira_em__lte=agora)
-        .order_by("pk")
+    vencidas = Reserva.objects.filter(
+        status=Reserva.Status.AGUARDANDO_RETIRADA, expira_em__lte=agora
     )
-    vagas_por_livro = Counter()
-    for reserva in vencidas:
-        reserva.status = Reserva.Status.EXPIRADA
+    livros = Livro.objects.select_for_update().filter(
+        pk__in=vencidas.values("livro_id")
+    ).order_by("pk")
+    total = 0
+    afetados = set()
+    for livro in livros:
+        expiradas = list(vencidas.select_for_update().filter(livro=livro).order_by("pk"))
+        for reserva in expiradas:
+            reserva.status = Reserva.Status.EXPIRADA
+            reserva.encerrada_em = agora
+            reserva.save(update_fields=["status", "encerrada_em"])
+        if expiradas:
+            total += len(expiradas)
+            afetados.add(livro.pk)
+            promover_fila(livro, agora, len(expiradas))
+    return total, afetados
+
+
+
+@transaction.atomic
+def responder_reserva(membro, pk, decisao):
+    reservas = Reserva.objects.filter(pk=pk, membro=membro)
+    livro_id = reservas.values_list("livro_id", flat=True).first()
+    if livro_id is None:
+        return None
+    livro = Livro.objects.select_for_update().get(pk=livro_id)
+    reserva = reservas.select_for_update().first()
+    if reserva is None:
+        return None
+    agora = now()
+    if not pode_responder(reserva):
+        return False
+
+    if decisao == "aceitar":
+        if reserva.aceita_em is None:
+            reserva.aceita_em = agora
+            reserva.save(update_fields=["aceita_em"])
+    else:
+        reserva.status = Reserva.Status.CANCELADA
         reserva.encerrada_em = agora
         reserva.save(update_fields=["status", "encerrada_em"])
-        vagas_por_livro[reserva.livro_id] += 1
-
-    if vagas_por_livro:
-        livros = (
-            Livro.objects.select_for_update()
-            .filter(pk__in=vagas_por_livro)
-            .order_by("pk")
-        )
-        for livro in livros:
-            promover_fila(livro, agora, vagas_por_livro[livro.pk])
-
-    return sum(vagas_por_livro.values()), set(vagas_por_livro)
+        promover_fila(livro, agora, 1)
+    return True

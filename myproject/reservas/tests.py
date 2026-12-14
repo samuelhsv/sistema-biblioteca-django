@@ -1,7 +1,7 @@
-from datetime import timedelta
 from concurrent.futures import ThreadPoolExecutor
-from threading import Barrier
+from datetime import timedelta
 from io import StringIO
+from threading import Barrier
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -14,10 +14,11 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
-from biblioteca.models import Categoria, Livro, Membro, Curso, Emprestimo
-from reservas.models import Reserva
+from biblioteca.models import Categoria, Curso, Emprestimo, Livro, Membro
 from reservas import services
+from reservas.models import Reserva
 from reservas.services import expirar_reservas_vencidas, promover_fila
+
 
 class ReservaTests(TestCase):
     @classmethod
@@ -670,7 +671,9 @@ class CancelarReservaViewTests(TestCase):
             proxima_reserva.status,
             Reserva.Status.AGUARDANDO_RETIRADA,
         )
+        self.assertTrue(proxima_reserva.avisada_por_email)
         self.assertIsNotNone(proxima_reserva.notificada_em)
+        self.assertEqual(mail.outbox[0].to, [outro_membro.email])
         self.assertIsNotNone(proxima_reserva.expira_em)
 
 class ReservaBaseTest(TestCase):
@@ -683,7 +686,7 @@ class ReservaBaseTest(TestCase):
         self.m1 = Membro.objects.create(nome_completo="Aluno Um", tipo_membro="ALUNO",
                                         ra="RA0001", curso=curso, periodo=1, usuario=self.user1)
         self.m2 = Membro.objects.create(nome_completo="Aluno Dois", tipo_membro="ALUNO",
-                                        ra="RA0002", curso=curso, periodo=1)    
+                                        ra="RA0002", curso=curso, periodo=1)
 
 
 class SolicitarTests(ReservaBaseTest):
@@ -766,6 +769,7 @@ class PromoverFilaTests(ReservaBaseTest):
         emprestimo.status = "DEVOLVIDO"
         emprestimo.data_devolucao = timezone.localdate()
         emprestimo.save(update_fields=["status", "data_devolucao"])
+
         primeira.refresh_from_db()
         segunda.refresh_from_db()
         self.livro.refresh_from_db()
@@ -1044,4 +1048,3 @@ class SituacaoReservaTests(ReservaBaseTest):
             situacao.codigo,
             "SEM_EXEMPLAR",
         )
-

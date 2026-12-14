@@ -3,6 +3,7 @@ from django.core.paginator import Paginator
 from django.db.models import Exists, OuterRef
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
+from django.http import Http404, HttpResponseBadRequest
 from django.shortcuts import render, redirect, get_object_or_404
 from django.utils import timezone
 from django.views import View
@@ -10,6 +11,7 @@ from django.views import View
 from reservas.models import Reserva
 
 from .models import Emprestimo
+from reservas.services import responder_reserva
 
 
 def inicio(request):
@@ -102,10 +104,7 @@ class RenovarEmprestimoView(LoginRequiredMixin, View):
         try:
             membro = request.user.membro
         except ObjectDoesNotExist:
-            messages.error(
-                request,
-                "Seu usuário não possui um cadastro de membro."
-            )
+            messages.error(request, "Você não possui cadastro de membro.")
             return redirect("inicio")
 
         emprestimo = get_object_or_404(
@@ -116,11 +115,26 @@ class RenovarEmprestimoView(LoginRequiredMixin, View):
 
         try:
             emprestimo.renovar()
-            messages.success(
-                request,
-                "Empréstimo renovado com sucesso!"
-            )
+            messages.success(request, "Empréstimo renovado com sucesso!")
         except ValidationError as erro:
             messages.error(request, " ".join(erro.messages))
 
+        return redirect("minha_conta")
+
+
+class ResponderReservaView(LoginRequiredMixin, View):
+    def post(self, request, pk):
+        membro = getattr(request.user, "membro", None)
+        if membro is None:
+            raise Http404
+        decisao = request.POST.get("decisao")
+        if decisao not in {"aceitar", "recusar"}:
+            return HttpResponseBadRequest("Resposta inválida.")
+        resultado = responder_reserva(membro, pk, decisao)
+        if resultado is None:
+            raise Http404
+        if resultado:
+            messages.success(request, "Resposta registrada.")
+        else:
+            messages.warning(request, "Esta reserva já foi encerrada ou está vencida.")
         return redirect("minha_conta")

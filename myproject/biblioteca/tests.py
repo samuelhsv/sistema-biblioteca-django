@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import UTC, datetime, time, timedelta
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import User
@@ -351,7 +351,7 @@ class EmprestimoTests(TestCase):
         emprestimo = self.criar_emprestimo()
 
         limite = (
-            emprestimo.data_emprestimo.date() + timedelta(days=30)
+            timezone.localdate(emprestimo.data_emprestimo) + timedelta(days=30)
         )
         emprestimo.data_prevista_devolucao = limite
         emprestimo.save()
@@ -362,6 +362,23 @@ class EmprestimoTests(TestCase):
 
         with self.assertRaises(ValidationError):
             emprestimo.renovar()
+
+    @timezone.override("America/Sao_Paulo")
+    def test_limite_de_renovacao_considera_o_dia_local_do_emprestimo(self):
+        hoje = timezone.localdate()
+        emprestimo = Emprestimo.objects.create(
+            membro=self.membro,
+            livro=self.livro,
+            data_emprestimo=datetime.combine(hoje, time(2, 30), tzinfo=UTC),
+            data_prevista_devolucao=hoje + timedelta(days=28),
+        )
+
+        self.assertTrue(emprestimo.pode_renovar()[0])
+        emprestimo.renovar()
+        emprestimo.refresh_from_db()
+
+        self.assertEqual(emprestimo.data_prevista_devolucao, hoje + timedelta(days=29))
+        self.assertFalse(emprestimo.pode_renovar()[0])
 
     def test_nao_permite_renovar_emprestimo_atrasado(self):
         emprestimo = self.criar_emprestimo()
@@ -438,7 +455,7 @@ class EmprestimoTests(TestCase):
         )
         self.assertEqual(emprestimo.qtd_renovacoes, 0)
 
-       
+
 
     def test_usuario_nao_autenticado_nao_pode_renovar(self):
         emprestimo = self.criar_emprestimo()
@@ -627,7 +644,7 @@ class EmprestimoTests(TestCase):
         emprestimo.refresh_from_db()
         self.assertEqual(emprestimo.status, "EMPRESTADO")
 
-    
+
 
     def test_devolvido_para_atrasado_e_devolvido_novamente_mantem_estoque(self):
         emprestimo = self.criar_emprestimo()
@@ -1074,7 +1091,7 @@ class MinhaContaTests(TestCase):
         self.assertEqual(resposta.status_code, 200)
         self.assertContains(
             resposta,
-            "Sua conta não possui um membro vinculado."        
+            "Sua conta não possui um membro vinculado."
         )
 
     def test_usuario_visualiza_apenas_seus_emprestimos(self):
@@ -1158,7 +1175,7 @@ class MinhaContaTests(TestCase):
 
         self.assertEqual(len(resposta.context["historico"]), 5)
         self.assertTrue(resposta.context["historico"].has_next())
-        
+
 class BloqueioEmprestimoPendenciaTests(TestCase):
     def setUp(self):
         self.curso = Curso.objects.create(nome="Ciência da Computação")
@@ -1267,4 +1284,3 @@ class BloqueioEmprestimoPendenciaTests(TestCase):
         emprestimo.full_clean()
 
         self.assertEqual(emprestimo.status, "ATRASADO")
-

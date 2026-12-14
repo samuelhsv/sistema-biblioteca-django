@@ -22,6 +22,14 @@
     {% for emprestimo in emprestimos_ativos %}
         <div>
             <h3>{{ emprestimo.livro.titulo }}</h3>
+            {% if emprestimo.pode_renovacao %}
+                <form method="post" action="{% url 'renovar_emprestimo' emprestimo.pk %}">
+                    {% csrf_token %}
+                    <button type="submit">Renovar empréstimo</button>
+                </form>
+            {% else %}
+                <p><small>{{ emprestimo.motivo_renovacao }}</small></p>
+            {% endif %}
 
             <p>
                 Data do empréstimo:
@@ -45,19 +53,6 @@
                 <span style="color: green;">
                     Restam {{ emprestimo.dias_restantes }} dia(s) para devolver.
                 </span>
-            {% endif %}
-
-            {% if emprestimo.pode_renovacao %}
-                <form method="post" action="{% url 'renovar_emprestimo' emprestimo.id %}">
-                    {% csrf_token %}
-                    <button type="submit" class="btn btn-primary">
-                        Renovar empréstimo
-                    </button>
-                </form>
-            {% else %}
-                <p>
-                    <small>{{ emprestimo.motivo_renovacao }}</small>
-                </p>
             {% endif %}
         </div>
 
@@ -83,14 +78,9 @@
                 <p>
                     Posição na fila: {{ reserva.posicao_na_fila }}
                 </p>
-            {% endif %}
-
-            {% if reserva.status == "NA_FILA" %}
-                <form method="post" action="{% url 'reservas:cancelar' reserva.id %}">
+                <form method="post" action="{% url 'reservas:cancelar' reserva.pk %}">
                     {% csrf_token %}
-                    <button type="submit">
-                        Cancelar reserva
-                    </button>
+                    <button type="submit">Cancelar reserva</button>
                 </form>
             {% endif %}
 
@@ -104,22 +94,19 @@
                     {% endif %}
                 </p>
 
+                {% if reserva.expira_em and not reserva.esta_vencida %}
+                    <form method="post" action="{% url 'responder_reserva' reserva.pk %}">
+                        {% csrf_token %}
+                        {% if not reserva.aceita_em %}
+                            <button name="decisao" value="aceitar">Confirmar retirada</button>
+                        {% endif %}
+                        <button name="decisao" value="recusar">Liberar reserva</button>
+                    </form>
+                {% endif %}
                 {% if reserva.esta_vencida %}
                     <p style="color: red;">
                         Prazo de retirada vencido!
                     </p>
-                {% elif reserva.expira_em %}
-                    <form method="post" action="{% url 'reservas:responder' reserva.token %}">
-                        {% csrf_token %}
-                        {% if not reserva.aceita_em %}
-                            <button type="submit" name="escolha" value="aceitar">
-                                Confirmar retirada
-                            </button>
-                        {% endif %}
-                        <button type="submit" name="escolha" value="recusar">
-                            Liberar reserva
-                        </button>
-                    </form>
                 {% endif %}
             {% endif %}
         </div>
@@ -129,6 +116,7 @@
 {% else %}
     <p>Você não possui reservas.</p>
 {% endif %}
+<hr>
 
 <h2>Histórico de empréstimos</h2>
 

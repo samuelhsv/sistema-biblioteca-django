@@ -136,8 +136,8 @@ class EmprestimoAdmin(SimpleHistoryAdmin):
     )
     autocomplete_fields = ("membro", "livro")
     list_select_related = ("membro", "livro")
-    actions = ("marcar_como_devolvido", 
-               "atualizar_atrasos_agora", 
+    actions = ("marcar_como_devolvido",
+               "atualizar_atrasos_agora",
                "renovar_selecionados",
                )
 
@@ -348,5 +348,3 @@ class LivroAdmin(SimpleHistoryAdmin):
             f"Reservas promovidas: {total_promovidas}.",
             messages.SUCCESS,
         )
-
-
