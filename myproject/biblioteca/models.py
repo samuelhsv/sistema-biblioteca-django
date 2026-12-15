@@ -34,7 +34,7 @@ class Livro(models.Model):
     titulo = models.CharField(max_length=200)
 
     capa = models.ImageField(
-        upload_to="media/images",
+        upload_to="images",
         null=True,
         blank=True,
     )
